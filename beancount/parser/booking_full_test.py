@@ -14,6 +14,7 @@ from unittest import mock
 
 from beancount import loader
 from beancount.core import amount
+from beancount.core import convert
 from beancount.core import data
 from beancount.core import interpolate
 from beancount.core import inventory
@@ -3389,6 +3390,92 @@ class TestBook(unittest.TestCase):
             ],
             postings,
         )
+
+    def test_reduce__compound_cost_uses_full_total_for_weight(self):
+        ledger = textwrap.dedent(
+            """
+            option "use_total_cost_lot_matching" "ENABLED"
+
+            2015-01-01 open Assets:Stock HOOL
+            2015-01-01 open Assets:Cash USD
+
+            2015-09-29 * "Purchase"
+              Assets:Stock   3 HOOL {12.50 USD}
+              Assets:Cash  -37.50 USD
+
+            2015-10-14 * "Sale"
+              Assets:Stock  -2 HOOL {10 # 5 USD}
+              Assets:Cash
+            """
+        )
+        for enabled in ("TRUE", "FALSE"):
+            with self.subTest(enabled=enabled):
+                entries, errors, _ = loader.load_string(ledger.replace("ENABLED", enabled))
+                self.assertEqual([], errors)
+                stock, cash = entries[-1].postings
+                self.assertEqual(A("-25 USD"), convert.get_weight(stock))
+                self.assertEqual(A("25 USD"), cash.units)
+                self.assertEqual(
+                    D("25") if enabled == "TRUE" else None, stock.cost.number_total
+                )
+
+    def test_total_cost_weight_is_opt_in_for_acquisition_and_reduction(self):
+        ledger = textwrap.dedent(
+            """
+            option "use_total_cost_lot_matching" "ENABLED"
+            2013-01-01 open Assets:Stock HOOL
+            2013-01-01 open Assets:Cash USD
+
+            2015-09-29 * "Purchase"
+              Assets:Stock   3 HOOL {{100.00 USD}}
+              Assets:Cash  -100.00 USD
+
+            2015-10-14 * "Sale"
+              Assets:Stock  -3 HOOL {{100.00 USD}}
+              Assets:Cash   100.00 USD
+            """
+        )
+        for enabled, expected in [
+            ("TRUE", D("100.00")),
+            ("FALSE", D("99.99999999999999999999999999")),
+        ]:
+            with self.subTest(enabled=enabled):
+                entries, errors, _ = loader.load_string(ledger.replace("ENABLED", enabled))
+                self.assertEqual([], errors)
+                buy, sell = (entry.postings[0] for entry in entries[-2:])
+                self.assertEqual(amount.Amount(expected, "USD"), convert.get_weight(buy))
+                self.assertEqual(amount.Amount(-expected, "USD"), convert.get_weight(sell))
+
+    def test_total_cost_matching_rounds_exact_product_once(self):
+        ledger = textwrap.dedent(
+            """
+            option "use_total_cost_lot_matching" "ENABLED"
+            2013-01-01 open Assets:Stock HOOL
+            2013-01-01 open Assets:Cash USD
+
+            2015-09-29 * "Purchase"
+              Assets:Stock  3 HOOL {0.3350000000000000000000000001 USD}
+              Assets:Cash
+
+            2015-10-14 * "Sale"
+              Assets:Stock -3 HOOL {{TOTAL USD}}
+              Assets:Cash
+            """
+        )
+        for enabled, total, matches in [
+            ("TRUE", "1.01", True),
+            ("TRUE", "1.00", False),
+            ("FALSE", "1.01", False),
+        ]:
+            with self.subTest(enabled=enabled, total=total):
+                source = ledger.replace("ENABLED", enabled).replace("TOTAL", total)
+                entries, errors, _ = loader.load_string(source)
+                if matches:
+                    self.assertEqual([], errors)
+                    self.assertEqual(A("1.01 USD"), entries[-1].postings[1].units)
+                else:
+                    self.assertEqual(1, len(errors))
+                    self.assertIsInstance(errors[0], bf.ReductionError)
 
     @parser.parse_doc(allow_incomplete=True)
     def test_reduce__total_cost__rounds_dividend_reinvestment_lot(
