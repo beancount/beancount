@@ -1000,10 +1000,17 @@ def interpolate_group(postings, balances, currency, tolerances):
                 assert price.currency == weight_currency, (
                     "Internal error; residual currency different than missing currency."
                 )
-                new_price_number = abs(weight / units.number)
+                required_price = weight / units.number
                 new_posting = incomplete_posting._replace(
-                    price=Amount(new_price_number, price.currency)
+                    price=Amount(abs(required_price), price.currency)
                 )
+                if required_price < ZERO:
+                    new_posting = new_posting._replace(
+                        meta={
+                            **(new_posting.meta or {}),
+                            interpolate.NEGATIVE_REQUIRED_PRICE_META: new_posting.price,
+                        }
+                    )
 
         else:
             assert False, "Internal error; Invalid missing type."
