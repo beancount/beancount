@@ -50,7 +50,7 @@ jobs:
         if: runner.os == 'Windows' && matrix.architecture == 'x86'
 
 
-      - run: pip install cibuildwheel~=3.3.0
+      - run: pip install cibuildwheel~=4.3.5
 
       - run: cibuildwheel
         env:
