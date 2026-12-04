@@ -376,6 +376,31 @@ class TestValidate(cmptest.TestCase):
         self.assertEqual(1, len(validation_errors))
         self.assertRegex(validation_errors[0].message, "Invalid currency")
 
+    @loader.load_doc()
+    def test_extra_validations_are_per_call(self, entries, _errors, options_map):
+        """
+        2024-01-01 open Assets:SyntheticA USD
+        """
+        default_validations = validation.VALIDATIONS.copy()
+        self.addCleanup(
+            validation.VALIDATIONS.__setitem__, slice(None), default_validations
+        )
+
+        def extra_validation(entries, _options_map):
+            entry = entries[0]
+            return [validation.ValidationError(entry.meta, "Extra validation", entry)]
+
+        expected = extra_validation(entries, options_map)
+        for _ in range(2):
+            errors = validation.validate(
+                entries, options_map, extra_validations=[extra_validation]
+            )
+            self.assertEqual(expected, errors)
+
+        _, errors, _ = loader.load_string("2024-01-01 open Assets:SyntheticB USD\n")
+        self.assertEqual([], errors)
+        self.assertEqual(default_validations, validation.VALIDATIONS)
+
 
 class TestValidateTolerances(cmptest.TestCase):
     @loader.load_doc()
