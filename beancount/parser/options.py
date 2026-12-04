@@ -717,6 +717,22 @@ PUBLIC_OPTION_GROUPS = [
     ),
     OptGroup(
         """
+      A boolean, if true, preserve stated totals for posting weights and match
+      total-only reductions by rounding the implied total to the specified
+      precision. Use the implied per-unit value to disambiguate nearby lots.
+      If false (the default), use per-unit weights and exact per-unit matching.
+    """,
+        [
+            Opt(
+                "use_total_cost_lot_matching",
+                False,
+                "TRUE",
+                converter=options_validate_boolean,
+            )
+        ],
+    ),
+    OptGroup(
+        """
       A boolean, if true, prepend the directory name of the top-level file to
       the PYTHONPATH.
     """,

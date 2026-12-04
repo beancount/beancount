@@ -79,6 +79,8 @@ import collections
 import copy
 import enum
 from decimal import Decimal
+from decimal import ROUND_HALF_EVEN
+from decimal import localcontext
 from typing import NamedTuple
 
 from beancount.core import interpolate
@@ -213,7 +215,13 @@ def _book(entries, options_map, methods, initial_balances=None):
                 # let the interpolation do its magic on partially incomplete
                 # CostSpec instances below.
                 (booked_postings, booking_errors) = book_reductions(
-                    entry, group_postings, balances, methods
+                    entry,
+                    group_postings,
+                    balances,
+                    methods,
+                    use_total_cost_lot_matching=options_map[
+                        "use_total_cost_lot_matching"
+                    ],
                 )
 
                 # If there were any errors, skip this group of postings.
@@ -227,7 +235,13 @@ def _book(entries, options_map, methods, initial_balances=None):
                 # 'inter_postings' consists entirely of postings holding
                 # instances of Cost.
                 (inter_postings, interpolation_errors, interpolated) = interpolate_group(
-                    booked_postings, balances, currency, tolerances_interp
+                    booked_postings,
+                    balances,
+                    currency,
+                    tolerances_interp,
+                    use_total_cost_lot_matching=options_map[
+                        "use_total_cost_lot_matching"
+                    ],
                 )
 
                 if interpolation_errors:
@@ -561,7 +575,25 @@ def has_self_reduction(postings, methods):
     return False
 
 
-def book_reductions(entry, group_postings, balances, methods):
+def _matches_total_cost(per_unit, quantity, stated_total):
+    """Round the exact implied cost once, at the stated total's precision."""
+    quantum = Decimal((0, (1,), stated_total.as_tuple().exponent))
+    with localcontext() as context:
+        context.prec = len(per_unit.as_tuple().digits) + len(quantity.as_tuple().digits)
+        implied_total = per_unit * quantity
+        # Quantizing to a finer scale can append zeros, and rounding can carry.
+        context.prec = max(context.prec, implied_total.adjusted() - quantum.adjusted() + 2)
+        return implied_total.quantize(quantum, rounding=ROUND_HALF_EVEN) == stated_total
+
+
+def book_reductions(
+    entry,
+    group_postings,
+    balances,
+    methods,
+    *,
+    use_total_cost_lot_matching=False,
+):
     """Book inventory reductions against the ante-balances.
 
     This function accepts a dict of (account, Inventory balance) and for each
@@ -581,6 +613,9 @@ def book_reductions(entry, group_postings, balances, methods):
       balances: A dict of account name to inventory contents.
       methods: A mapping of account name to their corresponding booking
         method enum.
+      use_total_cost_lot_matching: If true, compare total-only costs at the
+        precision of the specified total and use the implied per-unit value to
+        disambiguate nearby lots.
     Returns:
       A pair of
         booked_postings: A list of booked postings, with reducing lots resolved
@@ -643,8 +678,24 @@ def book_reductions(entry, group_postings, balances, methods):
                     # Skip balance positions not held at cost.
                     if position.cost is None:
                         continue
-                    if cost_number is not None and position.cost.number != cost_number:
-                        continue
+                    if cost_number is not None:
+                        if (
+                            use_total_cost_lot_matching
+                            and isinstance(costspec.number_total, Decimal)
+                            and costspec.number_per == ZERO
+                        ):
+                            # Total-only costs are entered at the currency's
+                            # displayed precision. Compare the implied total at
+                            # that precision instead of requiring an exact
+                            # repeating per-unit quotient.
+                            if not _matches_total_cost(
+                                position.cost.number,
+                                abs(units.number),
+                                costspec.number_total,
+                            ):
+                                continue
+                        elif position.cost.number != cost_number:
+                            continue
                     if (
                         isinstance(costspec.currency, str)
                         and position.cost.currency != costspec.currency
@@ -655,6 +706,25 @@ def book_reductions(entry, group_postings, balances, methods):
                     if costspec.label and position.cost.label != costspec.label:
                         continue
                     matches.append(position)
+
+                # A rounded total can match more than one otherwise-identical
+                # lot. Prefer the lot whose per-unit cost is closest to the
+                # per-unit value implied by the specified total.
+                if (
+                    use_total_cost_lot_matching
+                    and len(matches) > 1
+                    and isinstance(costspec.number_total, Decimal)
+                    and isinstance(cost_number, Decimal)
+                ):
+                    target = cost_number
+                    best_distance = min(
+                        abs(match.cost.number - target) for match in matches
+                    )
+                    matches = [
+                        match
+                        for match in matches
+                        if abs(match.cost.number - target) == best_distance
+                    ]
 
                 # Check for ambiguous matches.
                 if len(matches) == 0:
@@ -678,6 +748,37 @@ def book_reductions(entry, group_postings, balances, methods):
                 if ambi_errors:
                     errors.extend(ambi_errors)
                     return [], errors
+
+                # Do not carry an augmentation's total onto a reduction: a
+                # partial reduction has a different total. If the reduction
+                # itself specifies a total and resolves to one posting, retain
+                # that total so its weight remains exact.
+                reduction_postings = [
+                    reduction._replace(
+                        cost=reduction.cost._replace(number_total=None)
+                    )
+                    if isinstance(reduction.cost, Cost)
+                    and reduction.cost.number_total is not None
+                    else reduction
+                    for reduction in reduction_postings
+                ]
+                if (
+                    use_total_cost_lot_matching
+                    and isinstance(costspec.number_total, Decimal)
+                    and len(reduction_postings) == 1
+                    and isinstance(reduction_postings[0].cost, Cost)
+                ):
+                    reduction = reduction_postings[0]
+                    cost_total = costspec.number_total
+                    if isinstance(costspec.number_per, Decimal) and costspec.number_per:
+                        cost_total += costspec.number_per * abs(units.number)
+                    reduction_postings = [
+                        reduction._replace(
+                            cost=reduction.cost._replace(
+                                number_total=cost_total
+                            )
+                        )
+                    ]
 
                 # Add the reductions to the resulting list of booked postings.
                 booked_postings.extend(reduction_postings)
@@ -744,7 +845,7 @@ def compute_cost_number(costspec, units):
     return unit_cost
 
 
-def convert_costspec_to_cost(posting):
+def convert_costspec_to_cost(posting, *, use_total_cost_lot_matching=False):
     """Convert an instance of CostSpec to Cost, if present on the posting.
 
     If the posting has no cost, it itself is just returned.
@@ -759,6 +860,7 @@ def convert_costspec_to_cost(posting):
         if cost is not None:
             number_per = cost.number_per
             number_total = cost.number_total
+            cost_total = None
             if number_total is not None:
                 # Compute the per-unit cost if there is some total cost
                 # component involved.
@@ -769,7 +871,13 @@ def convert_costspec_to_cost(posting):
                 unit_cost = cost_total / units_number
             else:
                 unit_cost = number_per
-            new_cost = Cost(unit_cost, cost.currency, cost.date, cost.label)
+            new_cost = Cost(
+                unit_cost,
+                cost.currency,
+                cost.date,
+                cost.label,
+                number_total=cost_total if use_total_cost_lot_matching else None,
+            )
             posting = posting._replace(units=posting.units, cost=new_cost)
     return posting
 
@@ -795,7 +903,9 @@ class InterpolationError(NamedTuple):
     entry: Transaction
 
 
-def interpolate_group(postings, balances, currency, tolerances):
+def interpolate_group(
+    postings, balances, currency, tolerances, *, use_total_cost_lot_matching=False
+):
     """Interpolate missing numbers in the set of postings.
 
     Args:
@@ -858,7 +968,12 @@ def interpolate_group(postings, balances, currency, tolerances):
     if len(incomplete) == 0:
         # If there are no missing numbers, just convert the CostSpec to Cost and
         # return that.
-        out_postings = [convert_costspec_to_cost(posting) for posting in postings]
+        out_postings = [
+            convert_costspec_to_cost(
+                posting, use_total_cost_lot_matching=use_total_cost_lot_matching
+            )
+            for posting in postings
+        ]
 
     elif len(incomplete) > 1:
         # If there is more than a single value to be interpolated, generate an
@@ -884,7 +999,9 @@ def interpolate_group(postings, balances, currency, tolerances):
             (
                 posting
                 if posting is incomplete_posting
-                else convert_costspec_to_cost(posting)
+                else convert_costspec_to_cost(
+                    posting, use_total_cost_lot_matching=use_total_cost_lot_matching
+                )
             )
             for posting in postings
         ]
@@ -1017,7 +1134,9 @@ def interpolate_group(postings, balances, currency, tolerances):
 
             # Convert augmenting posting costs from CostSpec to a corresponding
             # Cost instance.
-            new_postings[index] = convert_costspec_to_cost(new_posting)
+            new_postings[index] = convert_costspec_to_cost(
+                new_posting, use_total_cost_lot_matching=use_total_cost_lot_matching
+            )
         else:
             del new_postings[index]
         out_postings = new_postings
