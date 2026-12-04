@@ -26,6 +26,7 @@ from beancount.core.number import D
 from beancount.core.position import Cost
 from beancount.core.position import CostSpec
 from beancount.core.position import Position
+from beancount.ops import validation
 from beancount.parser import booking
 from beancount.parser import booking_full as bf
 from beancount.parser import booking_method as bm
@@ -3121,6 +3122,89 @@ class TestStrictWithSize(_BookingTestBase):
 
 
 class TestBookingApi(unittest.TestCase):
+    def test_unbalanced_inferred_price_reports_the_required_negative_price(self):
+        cases = (
+            ("100.00", "50.00", "@", None),
+            ("-100.00", "-50.00", "@ CAD", None),
+            ("100.00", "-50.00", "@", "0.5 CAD"),
+            ("-100.00", "50.00", "@ CAD", "0.5 CAD"),
+            ("-100.00", "0.00", "@ CAD", "0 CAD"),
+        )
+        for units, counter, annotation, expected in cases:
+            with self.subTest(units=units, counter=counter, annotation=annotation):
+                entries, errors, _ = loader.load_string(
+                    f"""
+                    2015-01-01 open Assets:First
+                    2015-01-01 open Assets:Second
+
+                    2015-01-02 * "Exchange"
+                      Assets:First  {units} USD {annotation}
+                      Assets:Second {counter} CAD
+                    """,
+                    dedent=True,
+                )
+                transaction = next(data.filter_txns(entries))
+                if expected is None:
+                    self.assertIsInstance(errors[0], validation.ValidationError)
+                    self.assertIn("required price -0.5 CAD is negative", errors[0].message)
+                    self.assertEqual(
+                        transaction.meta["lineno"] + 1, errors[0].source["lineno"]
+                    )
+                    self.assertEqual(A("0.5 CAD"), transaction.postings[0].price)
+                else:
+                    self.assertFalse(errors)
+                    self.assertEqual(A(expected), transaction.postings[0].price)
+
+    def test_inferred_price_diagnostics_respect_the_final_balance(self):
+        cases = (
+            ('option "tolerance_multiplier" "3"', "0.01", "0.0004 CAD"),
+            (
+                'plugin "beancount.plugins.currency_accounts" "Equity:CurrencyAccounts"',
+                "60.00",
+                None,
+            ),
+        )
+        for directive, counter, expected in cases:
+            with self.subTest(directive=directive):
+                entries, errors, _ = loader.load_string(
+                    f"""
+                    {directive}
+                    2015-01-01 open Assets:First
+                    2015-01-01 open Assets:Second
+
+                    2015-01-02 * "Exchange"
+                      Assets:First  25.00 USD @ CAD
+                      Assets:Second {counter} CAD
+                    """,
+                    dedent=True,
+                )
+                self.assertFalse(errors)
+                transaction = next(data.filter_txns(entries))
+                if expected is None:
+                    self.assertEqual(4, len(transaction.postings))
+                    self.assertEqual(A("25.00 USD"), transaction.postings[0].units)
+                    self.assertIsNone(transaction.postings[0].price)
+                else:
+                    self.assertEqual(A(expected), transaction.postings[0].price)
+
+    def test_inferred_price_diagnostic_only_reports_an_unbalanced_currency(self):
+        _, errors, _ = loader.load_string(
+            """
+            option "tolerance_multiplier" "3"
+            2015-01-01 open Assets:First
+            2015-01-01 open Assets:Second
+
+            2015-01-02 * "Exchange"
+              Assets:First   25.00 USD @ CAD
+              Assets:Second   0.01 CAD
+              Assets:First    4.00 SEK @ 11 JPY
+              Assets:Second -41.00 JPY
+            """,
+            dedent=True,
+        )
+        self.assertEqual(1, len(errors))
+        self.assertTrue(errors[0].message.startswith("Transaction does not balance"))
+
     def test_book_single(self):
         txn = data.Transaction(
             data.new_metadata(__file__, 0),
