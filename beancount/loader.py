@@ -246,6 +246,8 @@ def pickle_cache_function(
                     if not needs_refresh(options_map):
                         # All timestamps are legit; cache hit.
                         return result
+                    # Release the stale ledger before loading its replacement.
+                    del result, entries, errors, options_map
 
         # We failed; recompute the value.
         if exists:
@@ -326,9 +328,12 @@ def compute_input_hash(filenames):
     Args:
       filenames: A list of input files. Order is not relevant.
     Returns:
-      A hexadecimal MD5 hash string of the input files' metadata.
+      A hexadecimal MD5 hash string of the automatic plugin names and input file metadata.
     """
-    md5 = hashlib.md5()
+    # Include the empty selection too: older caches could have been built in either mode.
+    md5 = hashlib.md5(b"auto-plugins\0")
+    for plugin_name, _ in PLUGINS_AUTO:
+        md5.update(plugin_name.encode("utf8") + b"\0")
     for filename in sorted(filenames):
         md5.update(filename.encode("utf8"))
         if not path.exists(filename):
