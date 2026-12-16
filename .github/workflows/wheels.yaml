@@ -22,6 +22,8 @@ jobs:
             architecture: x86_64
           - os: ubuntu-24.04-arm
             architecture: aarch64
+          - os: ubuntu-24.04-riscv
+            architecture: riscv64
           - os: macos-15-intel
             architecture: x86_64
           - os: macos-15
@@ -56,6 +58,7 @@ jobs:
         env:
           CIBW_SKIP: '*-musllinux*'
           CIBW_ARCHS: ${{ matrix.architecture }}
+          CIBW_BEFORE_ALL_LINUX: ${{ matrix.architecture == 'riscv64' && 'dnf install -y flex bison' || '' }}
 
       - uses: actions/upload-artifact@v4
         with:
