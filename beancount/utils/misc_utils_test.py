@@ -92,11 +92,15 @@ class TestMiscUtils(unittest.TestCase):
         self.assertTrue(misc_utils.is_sorted([7, 6, 3, 1], cmp=operator.gt))
 
     def test_escape_string(self):
-        # Note that ``escape_string()` only escapes double quotes and backward
-        # slashes. Other characters (including non-printable and whitespace
-        # characters) are passed through unchanged.
+        # ``escape_string()`` escapes double quotes, backward slashes and
+        # the whitespace control characters the parser unescapes in quoted
+        # strings, so printed entries can be parsed back unchanged.
         escaped = misc_utils.escape_string('Entry with escaped "symbols" \\ \r\n')
-        self.assertEqual(escaped, 'Entry with escaped \\"symbols\\" \\\\ \r\n')
+        self.assertEqual(escaped, 'Entry with escaped \\"symbols\\" \\\\ \\r\\n')
+        escaped = misc_utils.escape_string("a\tb\fc\bd")
+        self.assertEqual(escaped, r"a\tb\fc\bd")
+        # Other characters are passed through unchanged.
+        self.assertEqual(misc_utils.escape_string("café"), "café")
 
 
 class TestUniquify(unittest.TestCase):
