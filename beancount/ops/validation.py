@@ -422,7 +422,7 @@ def validate(entries, options_map, log_timings=None, extra_validations=None):
     """
     validation_tests = VALIDATIONS
     if extra_validations:
-        validation_tests += extra_validations
+        validation_tests = [*validation_tests, *extra_validations]
 
     # Run various validation routines define above.
     errors = []

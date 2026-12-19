@@ -13,6 +13,28 @@ from beancount.ops import validation
 from beancount.parser import cmptest
 
 
+class TestValidate(unittest.TestCase):
+    def test_extra_validations_apply_only_to_the_call(self):
+        calls = []
+
+        def extra_validation(entries, options_map):
+            calls.append(entries)
+            return []
+
+        original_validations = validation.VALIDATIONS[:]
+        self.addCleanup(
+            lambda: validation.VALIDATIONS.__setitem__(slice(None), original_validations)
+        )
+
+        validation.validate([], {}, extra_validations=[extra_validation])
+        self.assertEqual(len(calls), 1)
+        validation.validate([], {})
+        self.assertEqual(len(calls), 1)
+        validation.validate([], {}, extra_validations=[extra_validation])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(validation.VALIDATIONS, original_validations)
+
+
 class TestValidateOpenClose(cmptest.TestCase):
     @loader.load_doc(expect_errors=True)
     def test_validate_open_close__duplicate_open(self, entries, _, options_map):
