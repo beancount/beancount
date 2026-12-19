@@ -163,21 +163,23 @@ class ConditionalPager:
                 # Oops... we never reached the threshold. Flush the accumulated
                 # output to the file.
                 self.flush_accumulated(self.default_file)
-
+        # Absorb broken pipes that may occur on flush above.
+        except BrokenPipeError:
+            pass
+        finally:
             # Wait for the subprocess (if we have one).
             if self.pipe:
-                self.file.close()
-                self.pipe.wait()
+                try:
+                    if self.file:
+                        try:
+                            self.file.close()
+                        except BrokenPipeError:
+                            pass
+                finally:
+                    self.pipe.wait()
 
-        # Absorb broken pipes that may occur on flush or close above.
-        except BrokenPipeError:
-            return True
-
-        # Absorb broken pipes.
-        if isinstance(value, BrokenPipeError):
-            return True
-        elif value:
-            raise
+        # Absorb broken pipes; let any other exception propagate normally.
+        return isinstance(value, BrokenPipeError)
 
 
 @contextlib.contextmanager
