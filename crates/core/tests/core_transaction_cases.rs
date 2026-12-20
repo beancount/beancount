@@ -1,7 +1,7 @@
 #[path = "core_common.rs"]
 mod common;
 use beancount_core::{KeyValueValue, NumberExpr, Transaction};
-use beancount_parser::ast::{Directive, PriceOperator};
+use beancount_parser::ast::{Directive, PriceOperator, TransactionBody};
 use common::{lines, parse_as};
 use jiff::civil::date;
 
@@ -89,21 +89,35 @@ fn transaction_tags_and_links_content() {
 
   let directives = beancount_parser::parse_lossy(&input);
 
-  assert_eq!(directives.len(), 2, "{:?}", directives);
-  assert!(matches!(
-    directives[0],
-    beancount_parser::ast::Directive::Transaction(_)
-  ));
-  match &directives[1] {
-    beancount_parser::ast::Directive::Raw(raw) => {
-      assert_eq!(raw.text, "  #c ^link2 #a");
-    }
-    other => panic!("expected trailing raw meta line, got {other:?}"),
-  }
+  assert_eq!(directives.len(), 1, "{:?}", directives);
+  let txn = match &directives[0] {
+    Directive::Transaction(txn) => txn,
+    other => panic!("expected transaction, got {other:?}"),
+  };
+  assert_eq!(
+    txn
+      .body
+      .iter()
+      .filter(|item| matches!(item, TransactionBody::Posting(_)))
+      .count(),
+    1
+  );
+  assert_eq!(
+    txn.tags.iter().map(|tag| tag.content).collect::<Vec<_>>(),
+    vec!["b"]
+  );
+  assert_eq!(
+    txn
+      .links
+      .iter()
+      .map(|link| link.content)
+      .collect::<Vec<_>>(),
+    vec!["link1"]
+  );
 }
 
 #[test]
-fn transaction_body_comment_cannot_be_indented() {
+fn transaction_body_comment_can_be_indented() {
   let input = lines(&[
     r#"2013-06-22 * "Payee" "Narr""#,
     r#"  ; body comment"#,
@@ -111,7 +125,59 @@ fn transaction_body_comment_cannot_be_indented() {
   ]);
 
   let directives = beancount_parser::parse_lossy(&input);
-  assert_eq!(directives.len(), 3, "{:?}", directives);
+  assert_eq!(directives.len(), 1, "{:?}", directives);
+  let txn = match &directives[0] {
+    Directive::Transaction(txn) => txn,
+    other => panic!("expected transaction, got {other:?}"),
+  };
+  assert_eq!(txn.body.len(), 2);
+  assert_eq!(txn.span.end, input.len());
+  match &txn.body[0] {
+    TransactionBody::Comment(comment) => {
+      assert_eq!(comment.text.content, "  ; body comment");
+    }
+    other => panic!("expected body comment, got {other:?}"),
+  }
+  match &txn.body[1] {
+    TransactionBody::Posting(posting) => {
+      assert_eq!(posting.content.account.content, "Assets:Cash");
+    }
+    other => panic!("expected posting, got {other:?}"),
+  }
+}
+
+#[test]
+fn transaction_body_comments_between_postings() {
+  let input = lines(&[
+    r#"2015-06-07 * "x""#,
+    r#"  ; before"#,
+    r#"  Assets:Cash 1 USD"#,
+    r#"  ; between"#,
+    r#"  Expenses:Food -1 USD"#,
+    r#"  ; after"#,
+  ]);
+
+  let txn: Transaction = parse_as(&input, "book.bean");
+  assert_eq!(txn.postings.len(), 2);
+  assert_eq!(txn.postings[0].account, "Assets:Cash");
+  assert_eq!(txn.postings[1].account, "Expenses:Food");
+}
+
+#[test]
+fn transaction_body_tags_links_before_postings() {
+  let input = lines(&[
+    r#"2015-06-07 * "x""#,
+    r#"  #trip ^link ; body comment"#,
+    r#"  Assets:Cash 1 USD"#,
+    r#"  Expenses:Food -1 USD"#,
+  ]);
+
+  let txn: Transaction = parse_as(&input, "book.bean");
+  assert_eq!(txn.tags.len(), 1);
+  assert_eq!(txn.tags[0], "trip");
+  assert_eq!(txn.links.len(), 1);
+  assert_eq!(txn.links[0], "link");
+  assert_eq!(txn.postings.len(), 2);
 }
 
 #[test]

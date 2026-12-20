@@ -839,17 +839,26 @@ impl<'a> TryFrom<(ast::Headline<'a>, &Arc<String>, &Rope)> for Headline {
   }
 }
 
+fn key_values_from_ast<'a>(
+  items: impl IntoIterator<Item = ast::MetadataItem<'a>>,
+  meta: &ast::Meta,
+) -> Result<SmallKeyValues, ParseError> {
+  items
+    .into_iter()
+    .filter_map(|item| match item {
+      ast::MetadataItem::KeyValue(kv) => Some(KeyValue::try_from((kv.content, meta))),
+      ast::MetadataItem::Comment(_) => None,
+    })
+    .collect()
+}
+
 impl<'a> TryFrom<(ast::Open<'a>, &Arc<String>, &Rope)> for Open {
   type Error = ParseError;
 
   fn try_from(input: (ast::Open<'a>, &Arc<String>, &Rope)) -> Result<Self, Self::Error> {
     let (open, filename, rope) = input;
     let meta = meta_at(filename, rope, open.span.start);
-    let key_values = open
-      .key_values
-      .into_iter()
-      .map(|kv| KeyValue::try_from((kv, &meta)))
-      .collect::<Result<_, _>>()?;
+    let key_values = key_values_from_ast(open.key_values, &meta)?;
     let date = parse_directive_date(open.date.content, &meta)?;
     Ok(Self {
       meta: meta.clone(),
@@ -877,11 +886,7 @@ impl<'a> TryFrom<(ast::Close<'a>, &Arc<String>, &Rope)> for Close {
   fn try_from(input: (ast::Close<'a>, &Arc<String>, &Rope)) -> Result<Self, Self::Error> {
     let (close, filename, rope) = input;
     let meta = meta_at(filename, rope, close.span.start);
-    let key_values = close
-      .key_values
-      .into_iter()
-      .map(|kv| KeyValue::try_from((kv, &meta)))
-      .collect::<Result<_, _>>()?;
+    let key_values = key_values_from_ast(close.key_values, &meta)?;
     let date = parse_directive_date(close.date.content, &meta)?;
     Ok(Self {
       meta,
@@ -900,11 +905,7 @@ impl<'a> TryFrom<(ast::Balance<'a>, &Arc<String>, &Rope)> for Balance {
   fn try_from(input: (ast::Balance<'a>, &Arc<String>, &Rope)) -> Result<Self, Self::Error> {
     let (balance, filename, rope) = input;
     let meta = meta_at(filename, rope, balance.span.start);
-    let key_values = balance
-      .key_values
-      .into_iter()
-      .map(|kv| KeyValue::try_from((kv, &meta)))
-      .collect::<Result<_, _>>()?;
+    let key_values = key_values_from_ast(balance.key_values, &meta)?;
     let date = parse_directive_date(balance.date.content, &meta)?;
     Ok(Self {
       meta,
@@ -925,11 +926,7 @@ impl<'a> TryFrom<(ast::Pad<'a>, &Arc<String>, &Rope)> for Pad {
   fn try_from(input: (ast::Pad<'a>, &Arc<String>, &Rope)) -> Result<Self, Self::Error> {
     let (pad, filename, rope) = input;
     let meta = meta_at(filename, rope, pad.span.start);
-    let key_values = pad
-      .key_values
-      .into_iter()
-      .map(|kv| KeyValue::try_from((kv, &meta)))
-      .collect::<Result<_, _>>()?;
+    let key_values = key_values_from_ast(pad.key_values, &meta)?;
     let date = parse_directive_date(pad.date.content, &meta)?;
     Ok(Self {
       meta,
@@ -951,11 +948,7 @@ impl<'a> TryFrom<(ast::Commodity<'a>, &Arc<String>, &Rope)> for Commodity {
   ) -> Result<Self, Self::Error> {
     let (cmdty, filename, rope) = input;
     let meta = meta_at(filename, rope, cmdty.span.start);
-    let key_values = cmdty
-      .key_values
-      .into_iter()
-      .map(|kv| KeyValue::try_from((kv, &meta)))
-      .collect::<Result<_, _>>()?;
+    let key_values = key_values_from_ast(cmdty.key_values, &meta)?;
     let date = parse_directive_date(cmdty.date.content, &meta)?;
     Ok(Self {
       meta,
@@ -974,11 +967,7 @@ impl<'a> TryFrom<(ast::Price<'a>, &Arc<String>, &Rope)> for Price {
   fn try_from(input: (ast::Price<'a>, &Arc<String>, &Rope)) -> Result<Self, Self::Error> {
     let (price, filename, rope) = input;
     let meta = meta_at(filename, rope, price.span.start);
-    let key_values = price
-      .key_values
-      .into_iter()
-      .map(|kv| KeyValue::try_from((kv, &meta)))
-      .collect::<Result<_, _>>()?;
+    let key_values = key_values_from_ast(price.key_values, &meta)?;
     let date = parse_directive_date(price.date.content, &meta)?;
     Ok(Self {
       meta,
@@ -998,11 +987,7 @@ impl<'a> TryFrom<(ast::Event<'a>, &Arc<String>, &Rope)> for Event {
   fn try_from(input: (ast::Event<'a>, &Arc<String>, &Rope)) -> Result<Self, Self::Error> {
     let (event, filename, rope) = input;
     let meta = meta_at(filename, rope, event.span.start);
-    let key_values = event
-      .key_values
-      .into_iter()
-      .map(|kv| KeyValue::try_from((kv, &meta)))
-      .collect::<Result<_, _>>()?;
+    let key_values = key_values_from_ast(event.key_values, &meta)?;
     let event_type = unquote_json(event.event_type.content, &meta, "event type")?;
     let desc = unquote_json(event.desc.content, &meta, "event description")?;
     let date = parse_directive_date(event.date.content, &meta)?;
@@ -1024,11 +1009,7 @@ impl<'a> TryFrom<(ast::Query<'a>, &Arc<String>, &Rope)> for Query {
   fn try_from(input: (ast::Query<'a>, &Arc<String>, &Rope)) -> Result<Self, Self::Error> {
     let (query, filename, rope) = input;
     let meta = meta_at(filename, rope, query.span.start);
-    let key_values = query
-      .key_values
-      .into_iter()
-      .map(|kv| KeyValue::try_from((kv, &meta)))
-      .collect::<Result<_, _>>()?;
+    let key_values = key_values_from_ast(query.key_values, &meta)?;
     let name = unquote_json(query.name.content, &meta, "query name")?;
     let query_str = unquote_json(query.query.content, &meta, "query")?;
     let date = parse_directive_date(query.date.content, &meta)?;
@@ -1050,11 +1031,7 @@ impl<'a> TryFrom<(ast::Note<'a>, &Arc<String>, &Rope)> for Note {
   fn try_from(input: (ast::Note<'a>, &Arc<String>, &Rope)) -> Result<Self, Self::Error> {
     let (note, filename, rope) = input;
     let meta = meta_at(filename, rope, note.span.start);
-    let key_values = note
-      .key_values
-      .into_iter()
-      .map(|kv| KeyValue::try_from((kv, &meta)))
-      .collect::<Result<_, _>>()?;
+    let key_values = key_values_from_ast(note.key_values, &meta)?;
     let note_str = unquote_json(note.note.content, &meta, "note")?;
     let date = parse_directive_date(note.date.content, &meta)?;
     Ok(Self {
@@ -1077,11 +1054,7 @@ impl<'a> TryFrom<(ast::Document<'a>, &Arc<String>, &Rope)> for Document {
   ) -> Result<Self, Self::Error> {
     let (doc, filename, rope) = input;
     let meta = meta_at(filename, rope, doc.span.start);
-    let key_values = doc
-      .key_values
-      .into_iter()
-      .map(|kv| KeyValue::try_from((kv, &meta)))
-      .collect::<Result<_, _>>()?;
+    let key_values = key_values_from_ast(doc.key_values, &meta)?;
     let filename = unquote_json(doc.filename.content, &meta, "document filename")?;
     let resolved_filename = resolve_path(meta.filename.as_ref(), &filename);
     let date = parse_directive_date(doc.date.content, &meta)?;
@@ -1120,11 +1093,7 @@ impl<'a> TryFrom<(ast::Custom<'a>, &Arc<String>, &Rope)> for Custom {
   fn try_from(input: (ast::Custom<'a>, &Arc<String>, &Rope)) -> Result<Self, Self::Error> {
     let (custom, filename, rope) = input;
     let meta = meta_at(filename, rope, custom.span.start);
-    let key_values = custom
-      .key_values
-      .into_iter()
-      .map(|kv| KeyValue::try_from((kv, &meta)))
-      .collect::<Result<_, _>>()?;
+    let key_values = key_values_from_ast(custom.key_values, &meta)?;
     let values = custom
       .values
       .into_iter()
@@ -1323,11 +1292,6 @@ impl<'a> TryFrom<(ast::Posting<'a>, &Arc<String>, &Rope)> for Posting {
       .cost_spec
       .map(|c| CostSpec::try_from((c, &meta)))
       .transpose()?;
-    let key_values = posting
-      .key_values
-      .into_iter()
-      .map(|kv| KeyValue::try_from((kv, &meta)))
-      .collect::<Result<_, _>>()?;
     Ok(Self {
       meta,
       span: posting.span,
@@ -1338,8 +1302,8 @@ impl<'a> TryFrom<(ast::Posting<'a>, &Arc<String>, &Rope)> for Posting {
       cost_spec,
       price_operator: posting.price_operator.map(|op| op.content),
       price_annotation: posting.price_annotation.map(Amount::try_from).transpose()?,
-      comment: posting.comment.map(|c| c.content.to_string()),
-      key_values,
+      comment: None,
+      key_values: SmallKeyValues::new(),
     })
   }
 }
@@ -1360,12 +1324,29 @@ impl<'a> TryFrom<(ast::Transaction<'a>, &Arc<String>, &Rope)> for Transaction {
       .narration
       .map(|n| unquote_json(n.content, &meta, "narration"))
       .transpose()?;
-    let key_values = txn
-      .key_values
-      .into_iter()
-      .map(|kv| KeyValue::try_from((kv, &meta)))
-      .collect::<Result<_, _>>()?;
     let date = parse_directive_date(txn.date.content, &meta)?;
+    let mut key_values: SmallKeyValues = SmallVec::new();
+    let mut postings: SmallPostings = SmallVec::new();
+    for item in txn.body {
+      match item {
+        ast::TransactionBody::Posting(posting) => {
+          let mut core_posting = Posting::try_from((posting.content, filename, rope))?;
+          core_posting.comment = posting.comment.map(|comment| comment.content.to_string());
+          postings.push(core_posting);
+        }
+        ast::TransactionBody::KeyValue(kv) => {
+          if let Some(last) = postings.last_mut() {
+            let kv_meta = last.meta.clone();
+            last
+              .key_values
+              .push(KeyValue::try_from((kv.content, &kv_meta))?);
+          } else {
+            key_values.push(KeyValue::try_from((kv.content, &meta))?);
+          }
+        }
+        ast::TransactionBody::TagsLinks(_) | ast::TransactionBody::Comment(_) => {}
+      }
+    }
     Ok(Self {
       meta,
       span: txn.span,
@@ -1385,11 +1366,7 @@ impl<'a> TryFrom<(ast::Transaction<'a>, &Arc<String>, &Rope)> for Transaction {
         .collect(),
       key_values,
       tolerances: None,
-      postings: txn
-        .postings
-        .into_iter()
-        .map(|p| Posting::try_from((p, filename, rope)))
-        .collect::<Result<_, _>>()?,
+      postings,
     })
   }
 }

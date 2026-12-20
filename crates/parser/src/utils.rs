@@ -134,7 +134,7 @@ pub(crate) fn parse_tags_links<'a>(
 
 pub(crate) fn attach_key_values<'a>(
   directive: &mut ast::Directive<'a>,
-  key_values: SmallVec<[ast::KeyValue<'a>; 4]>,
+  key_values: SmallVec<[ast::MetadataItem<'a>; 4]>,
 ) {
   if key_values.is_empty() {
     return;

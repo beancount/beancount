@@ -1,6 +1,6 @@
 #[path = "ast_common.rs"]
 mod common;
-use beancount_parser::ast::{Directive, Document, KeyValue, KeyValueValue, Note, WithSpan};
+use beancount_parser::ast::{Directive, Document, KeyValueValue, MetadataItem, Note};
 use common::{expect_ast_at, parse_ast};
 
 #[test]
@@ -23,49 +23,39 @@ fn collects_key_values_on_note_and_document() {
     Directive::Note(n) => Some(n),
     _ => None,
   });
+  assert_eq!(note.key_values.len(), 2);
 
-  let kv0 = note.key_values[0].clone();
-  let kv1 = note.key_values[1].clone();
-  let expected_note = Directive::Note(Note {
-    key_values: smallvec::smallvec![
-      KeyValue {
-        value: kv0
-          .value
-          .as_ref()
-          .map(|v| WithSpan::new(v.span, KeyValueValue::String("\"value\""))),
-        ..kv0
-      },
-      KeyValue {
-        value: kv1
-          .value
-          .as_ref()
-          .map(|v| WithSpan::new(v.span, KeyValueValue::UnquotedString("42"))),
-        ..kv1
-      },
-    ],
-    ..note.clone()
-  });
+  let MetadataItem::KeyValue(line0) = &note.key_values[0] else {
+    panic!("expected key value, got {:?}", note.key_values[0]);
+  };
+  assert_eq!(line0.content.key.content, "key");
+  assert_eq!(
+    line0.content.value.as_ref().map(|v| &v.content),
+    Some(&KeyValueValue::String("\"value\""))
+  );
 
-  assert_eq!(directives[0], expected_note);
+  let MetadataItem::KeyValue(line1) = &note.key_values[1] else {
+    panic!("expected key value, got {:?}", note.key_values[1]);
+  };
+  assert_eq!(line1.content.key.content, "num");
+  assert_eq!(
+    line1.content.value.as_ref().map(|v| &v.content),
+    Some(&KeyValueValue::UnquotedString("42"))
+  );
 
   let doc = expect_ast_at(&directives, 1, |d| match d {
     Directive::Document(d) => Some(d),
     _ => None,
   });
-
-  let kv = doc.key_values[0].clone();
-  let expected_doc = Directive::Document(Document {
-    key_values: smallvec::smallvec![KeyValue {
-      value: kv
-        .value
-        .as_ref()
-        .map(|v| WithSpan::new(v.span, KeyValueValue::String("\"receipt\""))),
-      ..kv
-    }],
-    ..doc.clone()
-  });
-
-  assert_eq!(directives[1], expected_doc);
+  assert_eq!(doc.key_values.len(), 1);
+  let MetadataItem::KeyValue(line) = &doc.key_values[0] else {
+    panic!("expected key value, got {:?}", doc.key_values[0]);
+  };
+  assert_eq!(line.content.key.content, "desc");
+  assert_eq!(
+    line.content.value.as_ref().map(|v| &v.content),
+    Some(&KeyValueValue::String("\"receipt\""))
+  );
 }
 
 #[test]
@@ -79,18 +69,50 @@ fn parses_unquoted_string_value() {
     Directive::Note(n) => Some(n),
     _ => None,
   });
+  let MetadataItem::KeyValue(line) = &note.key_values[0] else {
+    panic!("expected key value, got {:?}", note.key_values[0]);
+  };
+  assert_eq!(line.content.key.content, "key");
+  assert_eq!(
+    line.content.value.as_ref().map(|v| &v.content),
+    Some(&KeyValueValue::UnquotedString("value"))
+  );
+}
 
-  let kv = note.key_values[0].clone();
-  let expected_note = Directive::Note(Note {
-    key_values: smallvec::smallvec![KeyValue {
-      value: kv
-        .value
-        .as_ref()
-        .map(|v| WithSpan::new(v.span, KeyValueValue::UnquotedString("value"))),
-      ..kv
-    }],
-    ..note.clone()
+#[test]
+fn preserves_comments_in_metadata_block() {
+  let input = [
+    "2013-01-01 open Assets:Cash",
+    "  foo: 1 ; first comment",
+    "  ; standalone comment",
+    "  bar: 2",
+    "",
+  ]
+  .join("\n");
+
+  let directives = parse_ast(&input, "meta.bean");
+  assert_eq!(directives.len(), 1);
+  let open = expect_ast_at(&directives, 0, |d| match d {
+    Directive::Open(open) => Some(open),
+    _ => None,
   });
 
-  assert_eq!(directives[0], expected_note);
+  assert_eq!(open.key_values.len(), 3);
+  let MetadataItem::KeyValue(foo) = &open.key_values[0] else {
+    panic!("expected key value, got {:?}", open.key_values[0]);
+  };
+  assert_eq!(foo.content.key.content, "foo");
+  assert_eq!(
+    foo.comment.as_ref().map(|comment| comment.content),
+    Some(" first comment")
+  );
+  let MetadataItem::Comment(comment) = &open.key_values[1] else {
+    panic!("expected comment, got {:?}", open.key_values[1]);
+  };
+  assert_eq!(comment.text.content, "  ; standalone comment");
+  let MetadataItem::KeyValue(bar) = &open.key_values[2] else {
+    panic!("expected key value, got {:?}", open.key_values[2]);
+  };
+  assert_eq!(bar.content.key.content, "bar");
+  assert_eq!(bar.comment, None);
 }

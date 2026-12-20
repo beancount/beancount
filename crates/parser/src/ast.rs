@@ -125,7 +125,7 @@ pub struct Open<'a> {
   pub currencies: SmallVec<[WithSpan<&'a str>; 2]>,
   pub opt_booking: Option<WithSpan<&'a str>>,
   pub comment: Option<WithSpan<&'a str>>,
-  pub key_values: SmallVec<[KeyValue<'a>; 4]>,
+  pub key_values: SmallVec<[MetadataItem<'a>; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,7 +136,7 @@ pub struct Close<'a> {
   pub date: WithSpan<&'a str>,
   pub account: WithSpan<&'a str>,
   pub comment: Option<WithSpan<&'a str>>,
-  pub key_values: SmallVec<[KeyValue<'a>; 4]>,
+  pub key_values: SmallVec<[MetadataItem<'a>; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,7 +149,7 @@ pub struct Balance<'a> {
   pub amount: Amount<'a>,
   pub tolerance: Option<WithSpan<&'a str>>,
   pub comment: Option<WithSpan<&'a str>>,
-  pub key_values: SmallVec<[KeyValue<'a>; 4]>,
+  pub key_values: SmallVec<[MetadataItem<'a>; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,7 +161,32 @@ pub struct Pad<'a> {
   pub account: WithSpan<&'a str>,
   pub from_account: WithSpan<&'a str>,
   pub comment: Option<WithSpan<&'a str>>,
-  pub key_values: SmallVec<[KeyValue<'a>; 4]>,
+  pub key_values: SmallVec<[MetadataItem<'a>; 4]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
+pub struct WithOptionalComment<'a, T> {
+  pub content: T,
+  pub comment: Option<WithSpan<&'a str>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type", content = "data"))]
+pub enum MetadataItem<'a> {
+  KeyValue(WithOptionalComment<'a, KeyValue<'a>>),
+  Comment(Comment<'a>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type", content = "data"))]
+pub enum TransactionBody<'a> {
+  Posting(WithOptionalComment<'a, Posting<'a>>),
+  KeyValue(WithOptionalComment<'a, KeyValue<'a>>),
+  TagsLinks(WithOptionalComment<'a, Vec<WithSpan<&'a str>>>),
+  Comment(Comment<'a>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -179,8 +204,7 @@ pub struct Transaction<'a> {
   pub tags: SmallVec<[WithSpan<&'a str>; 2]>,
   pub links: SmallVec<[WithSpan<&'a str>; 2]>,
   pub comment: Option<WithSpan<&'a str>>,
-  pub key_values: SmallVec<[KeyValue<'a>; 4]>,
-  pub postings: SmallVec<[Posting<'a>; 4]>,
+  pub body: SmallVec<[TransactionBody<'a>; 4]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -287,8 +311,6 @@ pub struct Posting<'a> {
   pub cost_spec: Option<CostSpec<'a>>,
   pub price_operator: Option<WithSpan<PriceOperator>>,
   pub price_annotation: Option<Amount<'a>>,
-  pub comment: Option<WithSpan<&'a str>>,
-  pub key_values: SmallVec<[KeyValue<'a>; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -299,7 +321,7 @@ pub struct Commodity<'a> {
   pub date: WithSpan<&'a str>,
   pub currency: WithSpan<&'a str>,
   pub comment: Option<WithSpan<&'a str>>,
-  pub key_values: SmallVec<[KeyValue<'a>; 4]>,
+  pub key_values: SmallVec<[MetadataItem<'a>; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -311,7 +333,7 @@ pub struct Price<'a> {
   pub currency: WithSpan<&'a str>,
   pub amount: Amount<'a>,
   pub comment: Option<WithSpan<&'a str>>,
-  pub key_values: SmallVec<[KeyValue<'a>; 4]>,
+  pub key_values: SmallVec<[MetadataItem<'a>; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -323,7 +345,7 @@ pub struct Event<'a> {
   pub event_type: WithSpan<&'a str>,
   pub desc: WithSpan<&'a str>,
   pub comment: Option<WithSpan<&'a str>>,
-  pub key_values: SmallVec<[KeyValue<'a>; 4]>,
+  pub key_values: SmallVec<[MetadataItem<'a>; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -335,7 +357,7 @@ pub struct Query<'a> {
   pub name: WithSpan<&'a str>,
   pub query: WithSpan<&'a str>,
   pub comment: Option<WithSpan<&'a str>>,
-  pub key_values: SmallVec<[KeyValue<'a>; 4]>,
+  pub key_values: SmallVec<[MetadataItem<'a>; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -347,7 +369,7 @@ pub struct Note<'a> {
   pub account: WithSpan<&'a str>,
   pub note: WithSpan<&'a str>,
   pub comment: Option<WithSpan<&'a str>>,
-  pub key_values: SmallVec<[KeyValue<'a>; 4]>,
+  pub key_values: SmallVec<[MetadataItem<'a>; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -362,7 +384,7 @@ pub struct Document<'a> {
   pub tags: SmallVec<[WithSpan<&'a str>; 2]>,
   pub links: SmallVec<[WithSpan<&'a str>; 2]>,
   pub comment: Option<WithSpan<&'a str>>,
-  pub key_values: SmallVec<[KeyValue<'a>; 4]>,
+  pub key_values: SmallVec<[MetadataItem<'a>; 4]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -374,7 +396,7 @@ pub struct Custom<'a> {
   pub name: WithSpan<&'a str>,
   pub values: SmallVec<[CustomValue<'a>; 2]>,
   pub comment: Option<WithSpan<&'a str>>,
-  pub key_values: SmallVec<[KeyValue<'a>; 4]>,
+  pub key_values: SmallVec<[MetadataItem<'a>; 4]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -6,9 +6,9 @@ use crate::utils::{looks_like_currency, parse_tags_links};
 use crate::{Error, ast};
 
 use super::common::{
-  account_parser, currency_token_parser, date_parser, indented_key_value_line_parser,
-  inline_comment_parser, line_end, not_eol_parser, quoted_string_parser,
-  spanned_token_parser, ws0_parser, ws1_parser,
+  account_parser, currency_token_parser, date_parser, indented_comment_line_parser,
+  indented_key_value_line_parser, inline_comment_parser, line_end, not_eol_parser,
+  quoted_string_parser, spanned_token_parser, ws0_parser, ws1_parser,
 };
 use super::number::number_expr_parser;
 
@@ -21,15 +21,14 @@ struct TransactionHeader<'a> {
   tags_links: Option<Vec<ast::WithSpan<&'a str>>>,
 }
 
-#[derive(Debug, Clone)]
-enum TxnBodyLine<'a> {
-  Posting(ast::Posting<'a>),
-  KeyValue(ast::KeyValue<'a>),
-}
-
 pub(super) fn transaction_directive_parser<'src>()
 -> impl Parser<'src, &'src str, ast::Directive<'src>, Error<'src>> {
-  let body_line = choice((posting_line_parser(), transaction_key_value_line_parser()));
+  let body_line = choice((
+    posting_line_parser(),
+    transaction_key_value_line_parser(),
+    transaction_tags_links_line_parser(),
+    transaction_comment_line_parser(),
+  ));
   let indented = choice((just(' '), just('\t')));
 
   // Require indentation but rewind so the body parsers see the full line, keeping spans intact.
@@ -39,7 +38,7 @@ pub(super) fn transaction_directive_parser<'src>()
     .ignore_then(body_line)
     .repeated()
     .at_least(1)
-    .collect::<Vec<_>>();
+    .collect::<SmallVec<[ast::TransactionBody<'src>; 4]>>();
 
   date_parser()
     .then_ignore(ws1_parser())
@@ -81,8 +80,7 @@ pub(super) fn transaction_directive_parser<'src>()
           comment,
           tags,
           links,
-          key_values: SmallVec::new(),
-          postings: SmallVec::new(),
+          body: SmallVec::new(),
         }
       },
     )
@@ -100,55 +98,72 @@ pub(super) fn transaction_directive_parser<'src>()
 }
 
 fn posting_line_parser<'src>()
--> impl Parser<'src, &'src str, TxnBodyLine<'src>, Error<'src>> + 'src {
+-> impl Parser<'src, &'src str, ast::TransactionBody<'src>, Error<'src>> + 'src {
   indented_posting_parser()
     .then_ignore(line_end())
     .map_with(move |mut posting, e| {
       let span: SimpleSpan = e.span();
-      let span = ast::Span::from_range(posting.span.start, span.end);
-      posting.span = span;
-      TxnBodyLine::Posting(posting)
+      let span = ast::Span::from_range(posting.content.span.start, span.end);
+      posting.content.span = span;
+      ast::TransactionBody::Posting(posting)
     })
 }
 
 fn transaction_key_value_line_parser<'src>()
--> impl Parser<'src, &'src str, TxnBodyLine<'src>, Error<'src>> + 'src {
-  indented_key_value_line_parser().map(TxnBodyLine::KeyValue)
+-> impl Parser<'src, &'src str, ast::TransactionBody<'src>, Error<'src>> + 'src {
+  indented_key_value_line_parser().map(ast::TransactionBody::KeyValue)
+}
+
+fn transaction_tags_links_line_parser<'src>()
+-> impl Parser<'src, &'src str, ast::TransactionBody<'src>, Error<'src>> + 'src {
+  ws1_parser()
+    .ignore_then(tags_links_line_parser())
+    .then(inline_comment_parser().or_not())
+    .then_ignore(line_end())
+    .map(|(groups, comment)| {
+      ast::TransactionBody::TagsLinks(ast::WithOptionalComment {
+        content: groups,
+        comment,
+      })
+    })
+}
+
+fn transaction_comment_line_parser<'src>()
+-> impl Parser<'src, &'src str, ast::TransactionBody<'src>, Error<'src>> + 'src {
+  indented_comment_line_parser().map(ast::TransactionBody::Comment)
 }
 
 fn finalize_transaction<'a>(
   mut txn: ast::Transaction<'a>,
-  body: Vec<TxnBodyLine<'a>>,
+  mut body: SmallVec<[ast::TransactionBody<'a>; 4]>,
   span: ast::Span,
 ) -> ast::Transaction<'a> {
-  let mut key_values: SmallVec<[ast::KeyValue<'a>; 4]> = SmallVec::new();
-  let mut postings: SmallVec<[ast::Posting<'a>; 4]> = SmallVec::new();
+  let mut seen_posting = false;
 
-  for line in body {
+  for line in &mut body {
     match line {
-      TxnBodyLine::Posting(posting) => postings.push(posting),
-      TxnBodyLine::KeyValue(kv) => {
-        if let Some(last) = postings.last_mut() {
-          last.key_values.push(kv);
-        } else {
-          key_values.push(kv);
-        }
+      ast::TransactionBody::Posting(posting) => {
+        seen_posting = true;
+        posting.content.span.end = posting.content.span.end.min(span.end);
       }
+      ast::TransactionBody::TagsLinks(tags_links) if !seen_posting => {
+        let (tags, links) = parse_tags_links(tags_links.content.iter().cloned());
+        txn.tags.extend(tags);
+        txn.links.extend(links);
+      }
+      _ => {}
     }
   }
 
   txn.span = span;
-  for posting in postings.iter_mut() {
-    posting.span.end = posting.span.end.min(span.end);
-  }
-  txn.postings = postings;
-  txn.key_values = key_values;
+  txn.body = body;
 
   txn
 }
 
 fn indented_posting_parser<'src>()
--> impl Parser<'src, &'src str, ast::Posting<'src>, Error<'src>> {
+-> impl Parser<'src, &'src str, ast::WithOptionalComment<'src, ast::Posting<'src>>, Error<'src>>
+{
   let optflag = any()
     .filter(|c: &char| "*!#&?%PSTCURM".contains(*c))
     .repeated()
@@ -241,16 +256,17 @@ fn indented_posting_parser<'src>()
       let (left, comment) = value;
       let ((((opt_flag, account), amount), cost_spec), price) = left;
       let (price_operator, price_annotation) = price;
-      ast::Posting {
-        span: ast::Span::from_range(start, span.end),
-        opt_flag,
-        account,
-        amount,
-        cost_spec,
-        price_operator,
-        price_annotation,
+      ast::WithOptionalComment {
+        content: ast::Posting {
+          span: ast::Span::from_range(start, span.end),
+          opt_flag,
+          account,
+          amount,
+          cost_spec,
+          price_operator,
+          price_annotation,
+        },
         comment,
-        key_values: SmallVec::new(),
       }
     })
 }
@@ -492,9 +508,17 @@ mod tests {
       other => panic!("expected transaction directive, got {other:?}"),
     };
 
-    assert_eq!(txn.postings.len(), 2);
-    assert_eq!(txn.postings[0].account.content, "Expenses:Food");
-    assert_eq!(txn.postings[1].account.content, "Assets:Cash");
+    let postings = txn
+      .body
+      .iter()
+      .filter_map(|item| match item {
+        ast::TransactionBody::Posting(posting) => Some(&posting.content),
+        _ => None,
+      })
+      .collect::<Vec<_>>();
+    assert_eq!(postings.len(), 2);
+    assert_eq!(postings[0].account.content, "Expenses:Food");
+    assert_eq!(postings[1].account.content, "Assets:Cash");
   }
 
   #[test]
@@ -519,9 +543,12 @@ mod tests {
     };
 
     let amount = txn
-      .postings
-      .first()
-      .and_then(|posting| posting.amount.as_ref())
+      .body
+      .iter()
+      .find_map(|item| match item {
+        ast::TransactionBody::Posting(posting) => posting.content.amount.as_ref(),
+        _ => None,
+      })
       .expect("first posting should have amount");
 
     let number = match amount.number {

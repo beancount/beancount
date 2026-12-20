@@ -232,22 +232,48 @@ pub(super) fn indented_key_value_parser<'src>()
 }
 
 pub(super) fn key_value_block_parser<'src>()
--> impl Parser<'src, &'src str, SmallVec<[ast::KeyValue<'src>; 4]>, Error<'src>> + 'src {
-  indented_key_value_line_parser()
-    .repeated()
-    .at_least(1)
-    .collect::<SmallVec<[ast::KeyValue<'src>; 4]>>()
+-> impl Parser<'src, &'src str, SmallVec<[ast::MetadataItem<'src>; 4]>, Error<'src>> + 'src
+{
+  choice((
+    indented_key_value_line_parser().map(ast::MetadataItem::KeyValue),
+    indented_comment_line_parser().map(ast::MetadataItem::Comment),
+  ))
+  .repeated()
+  .at_least(1)
+  .collect::<SmallVec<[ast::MetadataItem<'src>; 4]>>()
+}
+
+pub(super) fn indented_comment_line_parser<'src>()
+-> impl Parser<'src, &'src str, ast::Comment<'src>, Error<'src>> + 'src {
+  ws1_parser()
+    .ignore_then(just(';'))
+    .ignore_then(not_eol_parser().repeated())
+    .to_slice()
+    .map_with(|text: &str, e| {
+      let span: SimpleSpan = e.span();
+      let span = ast::Span::from_range(span.start, span.end);
+      ast::Comment {
+        span,
+        text: ast::WithSpan::new(span, text),
+      }
+    })
+    .then_ignore(line_end())
 }
 
 pub(super) fn indented_key_value_line_parser<'src>()
--> impl Parser<'src, &'src str, ast::KeyValue<'src>, Error<'src>> + 'src {
+-> impl Parser<'src, &'src str, ast::WithOptionalComment<'src, ast::KeyValue<'src>>, Error<'src>>
++ 'src {
   indented_key_value_parser()
+    .then(inline_comment_parser().or_not())
     .then_ignore(line_end())
-    .map_with(move |mut kv, e| {
+    .map_with(move |(mut kv, comment), e| {
       let span: SimpleSpan = e.span();
       let span = ast::Span::from_range(span.start, span.end);
       kv.span = span;
-      kv
+      ast::WithOptionalComment {
+        content: kv,
+        comment,
+      }
     })
 }
 

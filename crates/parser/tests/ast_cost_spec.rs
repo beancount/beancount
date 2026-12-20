@@ -1,4 +1,7 @@
-use beancount_parser::{ast::Directive, parse_lossy};
+use beancount_parser::{
+  ast::{Directive, TransactionBody},
+  parse_lossy,
+};
 
 #[test]
 fn parses_posting_cost_spec() {
@@ -24,8 +27,16 @@ fn parses_posting_cost_spec() {
     panic!("expected transaction, got {:?}", directives[2]);
   };
 
-  assert_eq!(txn1.postings.len(), 2);
-  let p1 = &txn1.postings[0];
+  let postings1 = txn1
+    .body
+    .iter()
+    .filter_map(|item| match item {
+      TransactionBody::Posting(posting) => Some(&posting.content),
+      _ => None,
+    })
+    .collect::<Vec<_>>();
+  assert_eq!(postings1.len(), 2);
+  let p1 = postings1[0];
   assert_eq!(p1.account.content, "Assets:Investing");
   let amt1 = p1.amount.as_ref().expect("p1 amount");
   assert_eq!(amt1.raw.content, "30 HOOL");
@@ -40,8 +51,16 @@ fn parses_posting_cost_spec() {
     panic!("expected transaction, got {:?}", directives[3]);
   };
 
-  assert_eq!(txn2.postings.len(), 2);
-  let p2 = &txn2.postings[0];
+  let postings2 = txn2
+    .body
+    .iter()
+    .filter_map(|item| match item {
+      TransactionBody::Posting(posting) => Some(&posting.content),
+      _ => None,
+    })
+    .collect::<Vec<_>>();
+  assert_eq!(postings2.len(), 2);
+  let p2 = postings2[0];
   assert_eq!(p2.account.content, "Assets:Investing");
   let amt2 = p2.amount.as_ref().expect("p2 amount");
   assert_eq!(amt2.raw.content, "-20 HOOL");

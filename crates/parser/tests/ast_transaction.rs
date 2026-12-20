@@ -1,4 +1,7 @@
-use beancount_parser::{ast::Directive, parse_lossy};
+use beancount_parser::{
+  ast::{Directive, TransactionBody},
+  parse_lossy,
+};
 
 mod span_helpers;
 use span_helpers::span_for;
@@ -50,12 +53,18 @@ fn parses_transaction_with_inline_link_and_postings() {
     vec!["ee89ada94a39"]
   );
   assert_eq!(txn.comment, None);
-  assert!(txn.key_values.is_empty());
-
-  assert_eq!(txn.postings.len(), 2);
+  let postings = txn
+    .body
+    .iter()
+    .filter_map(|item| match item {
+      TransactionBody::Posting(posting) => Some(&posting.content),
+      _ => None,
+    })
+    .collect::<Vec<_>>();
+  assert_eq!(postings.len(), 2);
 
   let p1_span = span_for(&input, "  Expenses:Coffee         5 USD\n");
-  let p1 = &txn.postings[0];
+  let p1 = postings[0];
   assert_eq!(p1.span, p1_span);
   let account_start = input.find("Expenses:Coffee").unwrap();
   assert_eq!(p1.account.span.start, account_start);
@@ -74,10 +83,9 @@ fn parses_transaction_with_inline_link_and_postings() {
   assert_eq!(p1.cost_spec, None);
   assert_eq!(p1.price_operator, None);
   assert_eq!(p1.price_annotation, None);
-  assert_eq!(p1.comment, None);
 
   let p2_span = span_for(&input, "  Assets:US:Cash\n");
-  let p2 = &txn.postings[1];
+  let p2 = postings[1];
   assert_eq!(p2.span, p2_span);
   assert_eq!(p2.opt_flag, None);
   assert_eq!(p2.account.content, "Assets:US:Cash");
@@ -85,7 +93,6 @@ fn parses_transaction_with_inline_link_and_postings() {
   assert_eq!(p2.cost_spec, None);
   assert_eq!(p2.price_operator, None);
   assert_eq!(p2.price_annotation, None);
-  assert_eq!(p2.comment, None);
 }
 
 #[test]
@@ -121,5 +128,89 @@ fn parses_and_sorts_tags_and_links() {
       .as_ref()
       .map(|vals| vals.iter().map(|v| v.content).collect::<Vec<_>>()),
     Some(vec!["#b", "^z", "#a", "^a", "#b"])
+  );
+}
+
+#[test]
+fn preserves_transaction_body_order() {
+  let input = [
+    r#"2013-06-22 * "Payee""#,
+    r#"  #trip ^link ; tags comment"#,
+    r#"  foo: 1 ; key value comment"#,
+    r#"  ; comment"#,
+    r#"  Assets:Cash 1 USD ; posting comment"#,
+    r#"    meta: 2"#,
+    r#"  ; after"#,
+    r#""#,
+  ]
+  .join("\n");
+
+  let directives = parse_lossy(&input);
+  assert_eq!(directives.len(), 1);
+  let txn = match &directives[0] {
+    Directive::Transaction(txn) => txn,
+    other => panic!("expected transaction, got {other:?}"),
+  };
+
+  let kinds = txn
+    .body
+    .iter()
+    .map(|item| match item {
+      TransactionBody::Posting(_) => "Posting",
+      TransactionBody::KeyValue(_) => "KeyValue",
+      TransactionBody::TagsLinks(_) => "TagsLinks",
+      TransactionBody::Comment(_) => "Comment",
+    })
+    .collect::<Vec<_>>();
+  assert_eq!(
+    kinds,
+    vec![
+      "TagsLinks",
+      "KeyValue",
+      "Comment",
+      "Posting",
+      "KeyValue",
+      "Comment"
+    ]
+  );
+  assert_eq!(
+    txn.tags.iter().map(|tag| tag.content).collect::<Vec<_>>(),
+    vec!["trip"]
+  );
+  assert_eq!(
+    txn
+      .links
+      .iter()
+      .map(|link| link.content)
+      .collect::<Vec<_>>(),
+    vec!["link"]
+  );
+
+  let comments = txn
+    .body
+    .iter()
+    .map(|item| match item {
+      TransactionBody::Posting(line) => {
+        line.comment.as_ref().map(|comment| comment.content)
+      }
+      TransactionBody::KeyValue(line) => {
+        line.comment.as_ref().map(|comment| comment.content)
+      }
+      TransactionBody::TagsLinks(line) => {
+        line.comment.as_ref().map(|comment| comment.content)
+      }
+      TransactionBody::Comment(_) => None,
+    })
+    .collect::<Vec<_>>();
+  assert_eq!(
+    comments,
+    vec![
+      Some(" tags comment"),
+      Some(" key value comment"),
+      None,
+      Some(" posting comment"),
+      None,
+      None,
+    ]
   );
 }
