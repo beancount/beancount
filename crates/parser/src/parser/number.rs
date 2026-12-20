@@ -1,5 +1,5 @@
-use chumsky::prelude::*;
 use chumsky::pratt::{infix, left, prefix};
+use chumsky::prelude::*;
 
 use crate::{Error, ast};
 

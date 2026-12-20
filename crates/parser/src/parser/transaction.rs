@@ -371,7 +371,11 @@ fn cost_spec_parser<'src>() -> impl Parser<'src, &'src str, ast::CostSpec<'src>,
   let comp_list = || {
     cost_comp
       .clone()
-      .separated_by(ws0_parser().ignore_then(just(',')).then_ignore(ws0_parser()))
+      .separated_by(
+        ws0_parser()
+          .ignore_then(just(','))
+          .then_ignore(ws0_parser()),
+      )
       .at_least(1)
       .collect::<Vec<_>>()
       .or_not()
