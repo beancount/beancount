@@ -17,7 +17,7 @@ serde_json = { workspace = true }
 smallvec = { workspace = true }
 serde = { version = "1", features = ["derive"], optional = true }
 rust_decimal = "1.36.0"
-chumsky = "0.12.0"
+chumsky = "0.14.2"
 ropey = "1.6.1"
 ariadne = "0.4"
 jiff = "0.2.23"
