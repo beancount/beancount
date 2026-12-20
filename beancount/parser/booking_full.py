@@ -792,7 +792,7 @@ class InterpolationError(NamedTuple):
 
     source: Meta
     message: str
-    entry: Transaction
+    entry: Transaction | None
 
 
 def interpolate_group(postings, balances, currency, tolerances):

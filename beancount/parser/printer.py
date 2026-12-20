@@ -318,7 +318,7 @@ class EntryPrinter:
         number_str = (
             self.dformat.format(entry.amount.number, entry.amount.currency)
             if isinstance(entry.amount.number, Decimal)
-            else str(self.number)
+            else str(entry.amount.number)
         )
 
         # Render optional tolerance.

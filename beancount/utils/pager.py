@@ -63,6 +63,7 @@ def create_pager(command, file):
     except OSError as exc:
         logging.error("Invalid pager: {}".format(exc))
     else:
+        assert pipe.stdin is not None
         stdin_wrapper = io.TextIOWrapper(pipe.stdin, "utf-8")
         file = stdin_wrapper
     return file, pipe
@@ -130,6 +131,8 @@ class ConditionalPager:
           data: A string, data to write to the output.
         """
         if self.file is None:
+            assert self.accumulated_data is not None
+            assert self.accumulated_lines is not None
             # Accumulate the new lines.
             self.accumulated_lines += data.count("\n")
             self.accumulated_data.append(data)

@@ -32,6 +32,7 @@ def validate_coherent_cost(entries, unused_options_map):
     without_cost = {}
     for entry in data.filter_txns(entries):
         for posting in entry.postings:
+            assert posting.units is not None
             target_set = without_cost if posting.cost is None else with_cost
             currency = posting.units.currency
             target_set.setdefault(currency, entry)

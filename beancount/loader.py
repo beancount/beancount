@@ -801,7 +801,7 @@ def load_doc(expect_errors=False):
             # ugly and which would require explanation.
             return fun(self, entries, errors, options_map)
 
-        wrapper.__input__ = wrapper.__doc__
+        wrapper.__input__ = wrapper.__doc__  # ty: ignore[missing-attribute]
         wrapper.__doc__ = None
         return wrapper
 

@@ -47,7 +47,7 @@ from beancount.parser import options
 class ParserError(NamedTuple):
     source: Meta
     message: str
-    entry: None = None
+    entry: data.Directive | None = None
 
 
 class ParserSyntaxError(NamedTuple):

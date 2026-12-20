@@ -39,7 +39,7 @@ test = [
     "pytest",
 ]
 types = [
-    "mypy",
+    "ty",
     "types-python-dateutil",
     "types-regex",
 ]
@@ -64,25 +64,23 @@ documentation = "https://beancount.github.io/docs/"
 repository = "https://github.com/beancount/beancount"
 donations = "https://www.paypal.com/paypalme/misislavski"
 
-[tool.mypy]
-mypy_path = '$MYPY_CONFIG_FILE_DIR'
-exclude = ["tools", "experiments", ".venv", "build", "__pycache__"]
-check_untyped_defs = false
-python_version = '3.10'
-cache_dir = ".venv/.mypy_cache"
+[tool.ty.environment]
+python-version = "3.10"
 
-[[tool.mypy.overrides]]
-module = "beancount.projects.*"
-ignore_errors = true
-
-[tool.black]
-line-length = 92
-# Please note: We use 'ruff format' to autoformat buffers.
-# See 'rust-format.el' and .dir-locals.el at the root of the project.
+[tool.ty.src]
+exclude = [
+    "tools",
+    "experiments",
+    "beancount/projects",
+    "**/*_test.py",
+    "beancount/utils/test_utils.py",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["beancount"]
 
+# Please note: We use 'ruff format' to autoformat buffers.
+# See .dir-locals.el at the root of the project.
 [tool.ruff]
 # Exclude a variety of commonly ignored directories.
 exclude = [

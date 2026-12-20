@@ -15,6 +15,7 @@ from typing import Iterator
 from typing import NamedTuple
 from typing import Optional
 from typing import Protocol
+from typing import Sequence
 from typing import Union
 from typing import overload
 
@@ -111,7 +112,7 @@ class Open(NamedTuple):
     meta: Meta
     date: datetime.date
     account: Account
-    currencies: list[Currency]
+    currencies: Optional[list[Currency]]
     booking: Optional[Booking]
 
 
@@ -719,7 +720,7 @@ def entry_sortkey(entry: Directive) -> tuple[datetime.date, int, int]:
     return (entry.date, SORT_ORDER.get(type(entry), 0), entry.meta["lineno"])
 
 
-def sorted(entries: Directives) -> Directives:
+def sorted(entries: Sequence[Directive]) -> Directives:
     """A convenience to sort a list of entries, using entry_sortkey().
 
     Args:
