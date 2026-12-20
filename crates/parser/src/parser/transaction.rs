@@ -371,20 +371,9 @@ fn cost_spec_parser<'src>() -> impl Parser<'src, &'src str, ast::CostSpec<'src>,
   let comp_list = || {
     cost_comp
       .clone()
-      .then(
-        ws0_parser()
-          .ignore_then(just(','))
-          .ignore_then(ws0_parser())
-          .ignore_then(cost_comp.clone())
-          .repeated()
-          .collect::<Vec<_>>(),
-      )
-      .map(|(head, tail): (CostComp<'src>, Vec<CostComp<'src>>)| {
-        let mut comps = Vec::with_capacity(1 + tail.len());
-        comps.push(head);
-        comps.extend(tail);
-        comps
-      })
+      .separated_by(ws0_parser().ignore_then(just(',')).then_ignore(ws0_parser()))
+      .at_least(1)
+      .collect::<Vec<_>>()
       .or_not()
   };
 
