@@ -1,4 +1,5 @@
 use chumsky::prelude::*;
+use chumsky::pratt::{infix, left, prefix};
 
 use crate::{Error, ast};
 
@@ -24,37 +25,6 @@ pub(super) fn number_literal_parser<'src>()
 
 pub(super) fn number_expr_parser<'src>()
 -> impl Parser<'src, &'src str, ast::NumberExpr<'src>, Error<'src>> {
-  let ws0 = ws0_parser().boxed();
-
-  let literal = number_literal_parser()
-    .map(ast::NumberExpr::Literal)
-    .boxed();
-
-  let op = |ch: char, op: ast::BinaryOp| {
-    just(ch)
-      .map_with(move |_, e| {
-        let span: SimpleSpan = e.span();
-        ast::WithSpan::new(ast::Span::from_range(span.start, span.end), op)
-      })
-      .boxed()
-  };
-
-  let op_mul_div =
-    choice((op('*', ast::BinaryOp::Mul), op('/', ast::BinaryOp::Div))).boxed();
-  let op_add_sub =
-    choice((op('+', ast::BinaryOp::Add), op('-', ast::BinaryOp::Sub))).boxed();
-
-  let op_mul_div_sp = ws0
-    .clone()
-    .ignore_then(op_mul_div)
-    .then_ignore(ws0.clone())
-    .boxed();
-  let op_add_sub_sp = ws0
-    .clone()
-    .ignore_then(op_add_sub)
-    .then_ignore(ws0.clone())
-    .boxed();
-
   fn build_binary<'a>(
     left: ast::NumberExpr<'a>,
     op: ast::WithSpan<ast::BinaryOp>,
@@ -96,54 +66,75 @@ pub(super) fn number_expr_parser<'src>()
     expr
   }
 
+  let ws0 = ws0_parser().boxed();
+  let literal = number_literal_parser()
+    .map(ast::NumberExpr::Literal)
+    .boxed();
+
+  let op = |ch: char, op: ast::BinaryOp| {
+    just(ch)
+      .map_with(move |_, e| {
+        let span: SimpleSpan = e.span();
+        ast::WithSpan::new(ast::Span::from_range(span.start, span.end), op)
+      })
+      .boxed()
+  };
+
+  let op_mul_div = ws0
+    .clone()
+    .ignore_then(choice((
+      op('*', ast::BinaryOp::Mul),
+      op('/', ast::BinaryOp::Div),
+    )))
+    .then_ignore(ws0.clone())
+    .boxed();
+  let op_add_sub = ws0
+    .clone()
+    .ignore_then(choice((
+      op('+', ast::BinaryOp::Add),
+      op('-', ast::BinaryOp::Sub),
+    )))
+    .then_ignore(ws0.clone())
+    .boxed();
+
+  // Important: parse signed literals as literals first. Only fall back to
+  // prefix operators when the literal parser can't consume the leading sign
+  // (e.g. "-(1-2)").
+  let prefix_op = literal
+    .clone()
+    .not()
+    .ignore_then(
+      choice((just('+'), just('-')))
+        .map_with(|op_ch, e| {
+          let span: SimpleSpan = e.span();
+          ast::WithSpan::new(ast::Span::from_range(span.start, span.end), op_ch)
+        })
+        .then_ignore(ws0.clone())
+        .repeated()
+        .at_least(1)
+        .collect::<Vec<_>>()
+        .boxed(),
+    )
+    .boxed();
+
   recursive(|expr| {
     // Only consume whitespace *inside* parentheses, not after ')'. Callers may
     // need the post-paren whitespace (e.g. amount + currency parsing).
-    let lparen = just('(').then_ignore(ws0.clone()).boxed();
-    let rparen = ws0.clone().ignore_then(just(')')).boxed();
+    let lparen = just('(').ignore_then(ws0.clone());
+    let rparen = ws0.clone().ignore_then(just(')'));
 
-    let paren = lparen.ignore_then(expr.clone()).then_ignore(rparen).boxed();
+    let paren = lparen.ignore_then(expr.clone()).then_ignore(rparen);
+    let atom = choice((literal.clone(), paren));
 
-    let primary = choice((literal.clone(), paren)).boxed();
-
-    // Important: parse signed literals as literals first. Only fall back to
-    // prefix operators when the literal parser can't consume the leading sign
-    // (e.g. "-(1-2)").
-    let prefix_op = choice((just('+'), just('-')))
-      .map_with(|op_ch, e| {
-        let span: SimpleSpan = e.span();
-        ast::WithSpan::new(ast::Span::from_range(span.start, span.end), op_ch)
-      })
-      .then_ignore(ws0.clone())
-      .repeated()
-      .at_least(1)
-      .collect::<Vec<_>>()
-      .boxed();
-
-    let unary = primary
-      .clone()
-      .or(
-        prefix_op
-          .then(primary.clone())
-          .map(|(ops, value)| apply_prefix(ops, value)),
-      )
-      .boxed();
-
-    let product = unary
-      .clone()
-      .foldl(
-        op_mul_div_sp.then(unary.clone()).repeated(),
-        |left, (op, right)| build_binary(left, op, right),
-      )
-      .boxed();
-
-    product
-      .clone()
-      .foldl(
-        op_add_sub_sp.then(product).repeated(),
-        |left, (op, right)| build_binary(left, op, right),
-      )
-      .boxed()
+    atom.pratt((
+      prefix(3, prefix_op, |ops, value, _| apply_prefix(ops, value)),
+      infix(left(2), op_mul_div, |left, op, right, _| {
+        build_binary(left, op, right)
+      }),
+      infix(left(1), op_add_sub, |left, op, right, _| {
+        build_binary(left, op, right)
+      }),
+    ))
   })
 }
 
