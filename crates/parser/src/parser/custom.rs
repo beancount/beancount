@@ -23,7 +23,7 @@ pub(super) fn custom_directive_parser<'src>()
       ws1_parser()
         .ignore_then(custom_value_parser())
         .repeated()
-        .collect::<Vec<_>>(),
+        .collect::<SmallVec<[ast::CustomValue<'src>; 2]>>(),
     )
     .then_ignore(ws0_parser());
 
@@ -41,7 +41,7 @@ pub(super) fn custom_directive_parser<'src>()
           keyword,
           date,
           name,
-          values: values.into_iter().collect(),
+          values,
           comment,
           key_values,
         })

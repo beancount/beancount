@@ -236,8 +236,7 @@ pub(super) fn key_value_block_parser<'src>()
   indented_key_value_line_parser()
     .repeated()
     .at_least(1)
-    .collect::<Vec<_>>()
-    .map(SmallVec::from_vec)
+    .collect::<SmallVec<[ast::KeyValue<'src>; 4]>>()
 }
 
 pub(super) fn indented_key_value_line_parser<'src>()
