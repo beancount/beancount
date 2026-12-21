@@ -10,10 +10,14 @@ use core::Directive;
 use core::normalize_directives;
 use jiff::civil::Date;
 use pyo3::IntoPyObject;
+use pyo3::exceptions::PyTypeError;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
-use pyo3::types::{PyDate, PyDict, PyFrozenSet, PyList, PyModule, PyString, PyTuple};
+use pyo3::types::{
+  PyBytes, PyDate, PyDict, PyFrozenSet, PyList, PyModule, PyString, PyStringMethods,
+  PyTuple,
+};
 use rust_decimal::Decimal;
 use std::collections::{BTreeMap, HashMap};
 use std::str::FromStr;
@@ -635,11 +639,22 @@ pub fn load_file(
 #[pyo3(signature = (content, filename = "<string>"))]
 pub fn parse_string(
   py: Python<'_>,
-  content: &str,
+  content: &Bound<'_, PyAny>,
   filename: Option<&str>,
 ) -> PyResult<(Py<PyAny>, Py<PyAny>, Py<PyAny>)> {
   let filename = filename.unwrap_or("<string>");
-  parse_source(py, filename, content)
+  let text = if let Ok(text) = content.cast::<PyString>() {
+    text.to_cow()?
+  } else if let Ok(bytes) = content.cast::<PyBytes>() {
+    std::borrow::Cow::Owned(
+      std::str::from_utf8(bytes.as_bytes())
+        .map_err(|err| PyValueError::new_err(format!("invalid UTF-8: {}", err)))?
+        .to_owned(),
+    )
+  } else {
+    return Err(PyTypeError::new_err("content must be str or bytes"));
+  };
+  parse_source(py, filename, &text)
 }
 
 fn default_options_map(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {

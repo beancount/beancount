@@ -1,6 +1,6 @@
 #[path = "ast_common.rs"]
 mod common;
-use beancount_parser::ast::{Directive, Document, KeyValueValue, MetadataItem, Note};
+use beancount_parser::ast::{Directive, KeyValueValue, MetadataItem};
 use common::{expect_ast_at, parse_ast};
 
 #[test]
