@@ -2,8 +2,11 @@ __copyright__ = "Copyright (C) 2013-2020, 2024-2025  Martin Blais"
 __license__ = "GNU GPLv2"
 
 import datetime
+import os
 import textwrap
 import unittest
+
+import pytest
 
 from beancount import loader
 from beancount.core import convert
@@ -20,7 +23,10 @@ from beancount.parser import cmptest
 from beancount.parser import parser
 from beancount.utils import defdict
 
-SKIP_RUST_PARSER = "Disabled while rust parser parity is incomplete"
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 # A default options map just to provide the tolerances.
 OPTIONS_MAP = {
@@ -457,7 +463,7 @@ class TestInferTolerances(cmptest.TestCase):
           Assets:B1      -200.00 EUR
           Assets:B2       200.012 EUR
         """
-        self.assertEqual(1, len(errors), errors)
+        self.assertEqual(1, len(errors))
         self.assertTrue(errors[0].entry is entries[-1])
 
     @loader.load_doc()
@@ -579,7 +585,6 @@ class TestInferTolerances(cmptest.TestCase):
         self.assertFalse(errors)
 
     @loader.load_doc()
-    @unittest.skip(SKIP_RUST_PARSER)
     def test_tolerances__missing_units_only(self, entries, errors, options_map):
         """
         2017-01-01 open Assets:Checking USD

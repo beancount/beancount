@@ -344,7 +344,7 @@ def load_string(
     log_timings=None,
     log_errors=None,
     extra_validations: list[Any] | None = None,
-    dedent: bool = True,
+    dedent: bool = False,
     encoding: str | None = None,
 ) -> tuple[data.Directives, list[data.BeancountError], OptionsMap]:
     """Open a Beancount input string, parse it, run transformations and validate.
@@ -474,7 +474,7 @@ def _parse_recursive(
                 with misc_utils.log_time(
                     "beancount.parser.parser.parse_string", log_timings, indent=2
                 ):
-                    (src_entries, src_errors, src_options_map) = _rust.parse_string(
+                    (src_entries, src_errors, src_options_map) = parser.parse_string(
                         source, source_filename
                     )
 
@@ -594,7 +594,10 @@ def _load(
     if hasattr(log_timings, "write"):
         log_timings = log_timings.write
 
-    use_rust_load_and_book = os.environ.get("BEANCOUNT_RUST_LOAD_AND_BOOK") == "1"
+    use_rust_load_and_book = (
+        parser.get_parser_backend() == "rust"
+        and os.environ.get("BEANCOUNT_RUST_LOAD_AND_BOOK") == "1"
+    )
 
     # Parse all the files recursively. Ensure that the entries are sorted before
     # running any processes on them.

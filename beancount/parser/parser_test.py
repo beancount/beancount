@@ -12,17 +12,11 @@ import unittest
 
 from beancount.core import data
 from beancount.core.number import D
+from beancount.parser import _parser
 from beancount.parser import grammar
 from beancount.parser import lexer
 from beancount.parser import parser
 from beancount.utils import test_utils
-
-try:
-    from beancount.parser import _parser
-except ImportError:
-    _parser = None
-
-requires_c_parser = unittest.skipIf(_parser is None, "requires the C parser extension")
 
 
 class TestCompareTestFunctions(unittest.TestCase):
@@ -194,7 +188,6 @@ class TestTestUtils(unittest.TestCase):
 REFCOUNT_DISCOUNT = 1 if sys.version_info >= (3, 14) else 0
 
 
-@requires_c_parser
 @unittest.skipUnless(hasattr(sys, "getrefcount"), "requires sys.getrefcount()")
 class TestReferenceCounting(unittest.TestCase):
     def test_parser_lex(self):
@@ -319,7 +312,6 @@ class TestReferenceCounting(unittest.TestCase):
 
 
 class TestLineno(unittest.TestCase):
-    @requires_c_parser
     def test_lex(self):
         f = io.BytesIO(b"1.0")
         builder = lexer.LexBuilder()
@@ -328,7 +320,6 @@ class TestLineno(unittest.TestCase):
         token, lineno, matched, value = tokens[0]
         self.assertEqual(lineno, 1)
 
-    @requires_c_parser
     def test_lex_lineno(self):
         f = io.BytesIO(b"1.0")
         builder = lexer.LexBuilder()
@@ -337,7 +328,6 @@ class TestLineno(unittest.TestCase):
         token, lineno, matched, value = tokens[0]
         self.assertEqual(lineno, 42)
 
-    @requires_c_parser
     def test_parse(self):
         f = io.BytesIO(b"2020-07-30 open Assets:Test")
         builder = grammar.Builder()
@@ -345,7 +335,6 @@ class TestLineno(unittest.TestCase):
         parser.parse(f)
         self.assertEqual(builder.entries[0].meta["lineno"], 1)
 
-    @requires_c_parser
     def test_parse_lineno(self):
         f = io.BytesIO(b"2020-07-30 open Assets:Test")
         builder = grammar.Builder()

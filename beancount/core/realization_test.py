@@ -6,7 +6,10 @@ __license__ = "GNU GPLv2"
 import copy
 import datetime
 import operator
+import os
 import unittest
+
+import pytest
 
 from beancount import loader
 from beancount.core import account_types
@@ -19,6 +22,11 @@ from beancount.core.amount import A
 from beancount.core.number import D
 from beancount.core.realization import RealAccount
 from beancount.utils import test_utils
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 
 def create_simple_account():

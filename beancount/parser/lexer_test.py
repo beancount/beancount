@@ -7,15 +7,19 @@ __license__ = "GNU GPLv2"
 
 import datetime
 import functools
+import os
 import textwrap
 import unittest
 from decimal import Decimal
 
+import pytest
+
 from beancount.core.number import D
 from beancount.parser import lexer
 
-requires_c_parser = unittest.skipIf(
-    lexer._parser is None, "requires the C parser extension"
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
 )
 
 
@@ -54,7 +58,6 @@ def lex_tokens(fun):
     return wrapped
 
 
-@requires_c_parser
 class TestLexer(unittest.TestCase):
     """Test output of the lexer."""
 
@@ -506,7 +509,6 @@ class TestLexer(unittest.TestCase):
         self.assertFalse(errors)
 
 
-@requires_c_parser
 class TestIgnoredLines(unittest.TestCase):
     @lex_tokens
     def test_ignored__long_comment(self, tokens, errors):
@@ -602,7 +604,6 @@ class TestIgnoredLines(unittest.TestCase):
         self.assertFalse(errors)
 
 
-@requires_c_parser
 class TestLexerErrors(unittest.TestCase):
     """Test lexer error handling."""
 
@@ -690,7 +691,6 @@ class TestLexerErrors(unittest.TestCase):
         self.assertEqual(0, len(builder.errors))
 
 
-@requires_c_parser
 class TestLexerUnicode(unittest.TestCase):
     test_utf8_string = textwrap.dedent("""
       2015-05-23 note Assets:Something "a¡¢£¤¥¦§¨©ª«¬®¯°±²³´µ¶·¸¹º»¼ z"
@@ -728,7 +728,6 @@ class TestLexerUnicode(unittest.TestCase):
         self.assertTrue(builder.errors)
 
 
-@requires_c_parser
 class TestLexerMisc(unittest.TestCase):
     @lex_tokens
     def test_valid_commas_in_number(self, tokens, errors):

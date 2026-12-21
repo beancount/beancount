@@ -5,13 +5,21 @@ Test various options.
 __copyright__ = "Copyright (C) 2014-2017, 2019-2020, 2024-2025  Martin Blais"
 __license__ = "GNU GPLv2"
 
+import os
 import unittest
 from decimal import Decimal
+
+import pytest
 
 from beancount.core import account_types
 from beancount.core import display_context
 from beancount.parser import options
 from beancount.parser import parser
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 
 class TestOptions(unittest.TestCase):
@@ -45,7 +53,6 @@ class TestOptions(unittest.TestCase):
 
 
 class TestAccountTypeOptions(unittest.TestCase):
-    @unittest.skip("custom account root names not parsed yet in rust parser")
     @parser.parse_doc()
     def test_custom_account_names__success(self, entries, errors, options_map):
         """
@@ -84,7 +91,6 @@ class TestAccountTypeOptions(unittest.TestCase):
             "Error for option 'account_previous_balances': Invalid leaf account name: 'invalid'",
         )
 
-    @unittest.skip("custom account root names not parsed yet in rust parser")
     @parser.parse_doc()
     def test_custom_account_names__success_reset(self, entries, errors, options_map):
         """
@@ -97,7 +103,6 @@ class TestAccountTypeOptions(unittest.TestCase):
         self.assertFalse(errors)
         self.assertEqual(2, len(entries))
 
-    @unittest.skip("unicode account names now accepted; test expects errors")
     @parser.parse_doc(expect_errors=True)
     def test_custom_account_names__basic_fail(self, entries, errors, options_map):
         """
@@ -109,7 +114,6 @@ class TestAccountTypeOptions(unittest.TestCase):
         for error in errors:
             self.assertRegex(error.message, "Invalid account name")
 
-    @unittest.skip("unicode account names now accepted; test expects errors")
     @parser.parse_doc(expect_errors=True)
     def test_custom_account_names__fail_invalid_order(self, entries, errors, options_map):
         """
@@ -121,7 +125,6 @@ class TestAccountTypeOptions(unittest.TestCase):
         self.assertEqual(1, len(errors))
         self.assertRegex(errors[0].message, "Invalid account name")
 
-    @unittest.skip("unicode account names now accepted; test expects errors")
     @parser.parse_doc(expect_errors=True)
     def test_custom_account_names__fail_invalid_other(self, entries, errors, options_map):
         """
@@ -259,7 +262,6 @@ class TestToleranceOptions(unittest.TestCase):
 
 
 class TestDeprecatedOptions(unittest.TestCase):
-    @unittest.skip("deprecated plugin option handling not implemented in rust parser yet")
     @parser.parse_doc(expect_errors=True)
     def test_deprecated_plugin(self, _, errors, __):
         """
@@ -268,7 +270,6 @@ class TestDeprecatedOptions(unittest.TestCase):
         self.assertEqual(1, len(errors))
         self.assertRegex(errors[0].message, "may not be set")
 
-    @unittest.skip("deprecated option handling not implemented in rust parser yet")
     @parser.parse_doc(expect_errors=True)
     def test_deprecated_option(self, _, errors, options_map):
         """

@@ -58,10 +58,24 @@ jobs:
           activate-environment: true
 
       - name: Install Python tooling
-        run: uv pip install maturin pytest
+        run: uv pip install maturin pytest meson ninja
 
       - name: Build extension in develop mode
         run: maturin develop --release --locked --uv
 
-      - name: Run tests
+      - name: Build C parser extension
+        shell: bash
+        run: |
+          meson setup build-c
+          meson compile -C build-c
+          python -c "import glob, os, shutil; [shutil.copy(f, 'beancount/parser/') for f in glob.glob('build-c/_parser*') if os.path.isfile(f)]"
+
+      - name: Run tests (Rust parser)
+        env:
+          BEANCOUNT_PARSER_BACKEND: rust
+        run: pytest beancount
+
+      - name: Run tests (C parser)
+        env:
+          BEANCOUNT_PARSER_BACKEND: c
         run: pytest beancount

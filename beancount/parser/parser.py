@@ -117,6 +117,7 @@ import contextlib
 import functools
 import inspect
 import io
+import os
 import sys
 import textwrap
 from typing import TYPE_CHECKING
@@ -128,11 +129,8 @@ from beancount.parser import _rust
 from beancount.parser import grammar
 from beancount.parser import printer
 from beancount.parser.grammar import DeprecatedError  # noqa: F401
-from beancount.parser.grammar import ParserError as GrammarParserError  # noqa: F401
+from beancount.parser.grammar import ParserError  # noqa: F401
 from beancount.parser.grammar import ParserSyntaxError  # noqa: F401
-
-# The Rust parser exports a ParserError that satisfies beancount.core.data.BeancountError.
-# ParserError = _rust.ParserError
 
 if TYPE_CHECKING:
     from typing import BinaryIO
@@ -222,6 +220,40 @@ def _parse_with_rust(text: str, filename: str, report_firstline: int):
     return _rust.parse_string(f"{prefix}{text}", filename)
 
 
+_PARSER_BACKEND_ENV = "BEANCOUNT_PARSER_BACKEND"
+
+
+def get_parser_backend() -> str:
+    backend = os.environ.get(_PARSER_BACKEND_ENV, "rust").strip().lower()
+    if backend not in {"rust", "c"}:
+        raise ValueError(
+            f"Invalid {_PARSER_BACKEND_ENV}={backend!r}; expected 'rust' or 'c'"
+        )
+    return backend
+
+
+def _parse_file_with_c(
+    file: str | io.IOBase,
+    report_filename: str | None,
+    report_firstline: int,
+    debug: bool,
+    **kw: Any,
+) -> tuple[data.Directives, list[data.BeancountError], OptionsMap]:
+    from beancount.parser import _parser  # noqa: PLC0415
+
+    with contextlib.ExitStack() as ctx:
+        if file == "-":
+            file_io: io.IOBase | BinaryIO = sys.stdin.buffer
+        elif not isinstance(file, io.IOBase):
+            file_io = ctx.enter_context(open(file, "rb"))
+        else:
+            file_io = file
+        builder = grammar.Builder()
+        parser = _parser.Parser(builder, debug=debug)
+        parser.parse(file_io, filename=report_filename, lineno=report_firstline, **kw)
+    return builder.finalize()
+
+
 def parse_file(
     file: str | io.IOBase,
     report_filename: str | None = None,
@@ -250,6 +282,9 @@ def parse_file(
         raise ValueError("Only UTF-8 encoded files are supported.")
     if file is None:
         raise TypeError("file must be a filename or file object, not None")
+
+    if get_parser_backend() == "c":
+        return _parse_file_with_c(file, report_filename, report_firstline, debug, **kw)
 
     filename = _normalize_filename(file, report_filename)
 
@@ -305,10 +340,21 @@ def parse_string(
     Returns:
       Same as the output of parse_file().
     """
-    filename = report_filename or "<string>"
-
     if string is None:
         string = ""
+
+    if get_parser_backend() == "c":
+        if dedent and isinstance(string, str):
+            string = textwrap.dedent(string)
+        as_bytes = string.encode("utf8") if isinstance(string, str) else string
+        return parse_file(
+            io.BytesIO(as_bytes),
+            report_filename=report_filename or "<string>",
+            report_firstline=report_firstline,
+            **kw,
+        )
+
+    filename = report_filename or "<string>"
 
     if isinstance(string, bytes):
         text, decode_error = _as_text(string)

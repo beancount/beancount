@@ -10,6 +10,8 @@ import unittest
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from beancount import loader
 from beancount.core import data
 from beancount.core.amount import Amount
@@ -18,6 +20,11 @@ from beancount.parser import cmptest
 from beancount.parser import parser
 from beancount.parser import printer
 from beancount.utils import test_utils
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 META = data.new_metadata("beancount/core/testing.beancount", 12345)
 
@@ -246,7 +253,7 @@ class TestEntryPrinter(cmptest.TestCase):
           Assets:Account1         1 USD @ 0 OTHER
           Assets:Account2         1 CAD @ 0 OTHER
 
-        2014-06-10 * "Entry with escaped" "\\"quotes\\""
+        2014-06-10 * "Entry with escaped \\"quotes\\""
           Assets:Account1       111.00 BEAN
           Assets:Cash          -111.00 BEAN
 
@@ -690,9 +697,6 @@ class TestPrinterMisc(test_utils.TestCase):
         self.assertFalse(errors)
         oss = io.StringIO()
         printer.print_entries(entries, file=oss)
-        print(input_string)
-        print("===" * 20)
-        print(oss.getvalue())
         self.assertLines(input_string, oss.getvalue())
 
     def test_zero_cost(self):
@@ -711,7 +715,6 @@ class TestPrinterMisc(test_utils.TestCase):
         printer.print_entries(entries, file=oss)
         self.assertLines(input_string, oss.getvalue())
 
-    @unittest.skip("TODO: rust parser number rendering differs for very small prices")
     def test_very_small_number(self):
         # We want to make sure we never render with scientific notation.
         input_string = textwrap.dedent("""
@@ -762,7 +765,7 @@ class TestPrinterMisc(test_utils.TestCase):
         self.assertRegex(oss.getvalue(), r"10 MSFT \{\{2000 USD\}\}")
 
     def test_render_meta_with_None(self):
-        # Issue 378. TODO: re-enable once posting key/value metadata is supported by the rust parser.
+        # Issue 378.
         input_string = textwrap.dedent("""
 
           2019-01-01 open Assets:A

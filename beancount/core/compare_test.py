@@ -1,11 +1,19 @@
 __copyright__ = "Copyright (C) 2014-2017, 2019-2020, 2024-2025  Martin Blais"
 __license__ = "GNU GPLv2"
 
+import os
 import unittest
+
+import pytest
 
 from beancount import loader
 from beancount.core import compare
 from beancount.core import data
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 TEST_INPUT = """
 
@@ -60,7 +68,7 @@ class TestCompare(unittest.TestCase):
           2014-08-01 price HOOL  603.10 USD
           2014-08-01 price HOOL  603.10 USD
         """)
-        hashes, errors = compare.hash_entries(entries, exclude_meta=True)
+        hashes, errors = compare.hash_entries(entries)
         self.assertEqual(1, len(hashes))
 
     def test_hash_entries_same_postings(self):

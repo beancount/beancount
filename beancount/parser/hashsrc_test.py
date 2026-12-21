@@ -2,14 +2,18 @@ __copyright__ = "Copyright (C) 2015-2017, 2019-2020, 2024-2025  Martin Blais"
 __license__ = "GNU GPLv2"
 
 
+import os
 import unittest
 
+import pytest
+
+from beancount.parser import _parser
 from beancount.parser import hashsrc
 
-try:
-    from beancount.parser import _parser
-except ImportError:
-    _parser = None
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 
 class TestHashSource(unittest.TestCase):
@@ -18,7 +22,6 @@ class TestHashSource(unittest.TestCase):
         self.assertTrue(isinstance(source_hash, str))
         self.assertEqual(32, len(source_hash))
 
-    @unittest.skipIf(_parser is None, "requires the C parser extension")
     def test_check_parser_source_files(self):
         self.assertTrue(len(_parser.SOURCE_HASH) >= 32)
         hashsrc.check_parser_source_files(_parser)

@@ -1120,7 +1120,13 @@ fn convert_open(py: Python<'_>, open: &core::Open) -> PyResult<Py<PyAny>> {
   let cache = cache(py)?;
   let meta = make_metadata(py, &open.meta, meta_extra(py, &open.key_values)?)?;
   let date = py_date_from_naive(py, &open.date)?;
-  let currencies = PyList::new(py, open.currencies.iter().map(|c| c.as_str()))?;
+  let currencies: Py<PyAny> = if open.currencies.is_empty() {
+    py.None()
+  } else {
+    PyList::new(py, open.currencies.iter().map(|c| c.as_str()))?
+      .unbind()
+      .into()
+  };
   let booking = booking_to_py(py, cache, open.opt_booking.as_deref())?;
   cache
     .open_cls
