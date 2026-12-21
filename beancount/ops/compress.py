@@ -84,6 +84,7 @@ def merge(entries, prototype_txn):
     postings_map = collections.defaultdict(Decimal)
     for entry in data.filter_txns(entries):
         for posting in entry.postings:
+            assert posting.units is not None and posting.units.number is not None
             # We strip the number off the posting to act as an aggregation key.
             key = data.Posting(
                 posting.account,

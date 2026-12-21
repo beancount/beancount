@@ -32,6 +32,10 @@ repos:
         args: [ --fix ]
       - id: ruff-format
 
+  - repo: https://github.com/astral-sh/ty-pre-commit
+    rev: v1.5.0
+    hooks:
+      - id: ty
   - repo: local
     hooks:
       - id: missing-tests

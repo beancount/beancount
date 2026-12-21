@@ -44,7 +44,7 @@ from beancount.core.data import Transaction
 __plugins__ = ("insert_currency_trading_postings",)
 
 
-META_PROCESSED = "currency_accounts_processed"
+META_PROCESSED: str | None = "currency_accounts_processed"
 DEFAULT_BASE_ACCOUNT = "Equity:CurrencyAccounts"
 
 
@@ -91,7 +91,8 @@ def group_postings_by_weight_currency(entry: Transaction):
     curmap = collections.defaultdict(list)
     has_price = False
     for posting in entry.postings:
-        currency = posting.units.currency  # type:ignore[union-attr]
+        assert posting.units is not None
+        currency = posting.units.currency
         if posting.cost:
             currency = posting.cost.currency
             if posting.price:

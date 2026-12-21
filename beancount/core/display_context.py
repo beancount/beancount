@@ -159,7 +159,7 @@ class _ContextBase:
             self.has_sign = True
 
         # Update the maximum number of integral digits.
-        integer_digits = len(num_tuple.digits) + num_tuple.exponent  # type: ignore[operator]
+        integer_digits = len(num_tuple.digits) + num_tuple.exponent  # ty: ignore[unsupported-operator]
         self.integer_max = max(self.integer_max, integer_digits)
 
     def update_from(self, other: _ContextBase) -> None:
@@ -202,7 +202,7 @@ class _CurrencyContext(_ContextBase):
         super().update(number)
         # Update the precision.
         num_tuple = number.as_tuple()
-        self.fractional_dist.update(-num_tuple.exponent)  # type: ignore[operator]
+        self.fractional_dist.update(-num_tuple.exponent)  # ty: ignore[unsupported-operator]
 
     def update_from(self, other: _ContextBase) -> None:
         super().update_from(other)

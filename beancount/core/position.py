@@ -20,6 +20,7 @@ from beancount.core.amount import Amount
 from beancount.core.amount import abs as amount_abs
 from beancount.core.amount import mul as amount_mul
 from beancount.core.display_context import DEFAULT_FORMATTER
+from beancount.core.number import MISSING
 from beancount.core.number import NUMBER_RE
 from beancount.core.number import ZERO
 from beancount.core.number import D
@@ -36,7 +37,7 @@ class Cost(NamedTuple):
 
     # For the date that the lot was created at.
     # There should always be a valid date.
-    date: datetime.date
+    date: Optional[datetime.date]
 
     # A string for the label of this lot, or None, if there is no label.
     label: Optional[str]
@@ -52,11 +53,11 @@ class CostSpec(NamedTuple):
     """
 
     # A Decimal instance, the cost/price per unit, or None if unspecified.
-    number_per: Optional[Decimal]
+    number_per: Optional[Decimal | type[MISSING]]
     # A Decimal instance, the total cost/price, or None if unspecified.
-    number_total: Optional[Decimal]
+    number_total: Optional[Decimal | type[MISSING]]
     # A string, the commodity of the amount, or None if unspecified.
-    currency: Optional[str]
+    currency: Optional[str | type[MISSING]]
     # A datetime.date, or None if unspecified.
     date: Optional[datetime.date]
     # A string for the label of this lot, or None if unspecified.
@@ -318,7 +319,7 @@ class Position(NamedTuple("Position", [("units", Amount), ("cost", Optional[Cost
         Returns:
           A boolean.
         """
-        return self.units.number < ZERO and self.cost is not None
+        return self.units.number < ZERO and self.cost is not None  # ty: ignore[unsupported-operator]
 
     @staticmethod
     def from_string(string):
@@ -387,7 +388,7 @@ class Position(NamedTuple("Position", [("units", Amount), ("cost", Optional[Cost
                     raise ValueError("Merge-code not supported in string constructor.")
 
                 raise ValueError("Invalid cost component: '{}'".format(expr))
-            cost = Cost(cost_number, cost_currency, date, label)
+            cost = Cost(cost_number, cost_currency, date, label)  # ty: ignore[invalid-argument-type]
         else:
             cost = None
 

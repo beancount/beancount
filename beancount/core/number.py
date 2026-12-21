@@ -38,7 +38,7 @@ NUMBER_RE = r"[+-]?\s*[0-9,]*(?:\.[0-9]*)?"
 _CLEAN_NUMBER_RE = re.compile("[, ]")
 
 
-def D(strord: Decimal | str | None = None) -> Decimal:
+def D(strord: Decimal | str | int | float | None = None) -> Decimal:
     """Convert a string into a Decimal object.
 
     This is used in parsing amounts from files in the importers. This is the
@@ -106,7 +106,7 @@ def auto_quantized_exponent(number: Decimal, threshold: float) -> int:
     """
     dtuple = number.normalize().as_tuple()
     norm = Decimal(
-        dtuple._replace(sign=0, exponent=-len(dtuple.digits))  # type: ignore[arg-type]
+        dtuple._replace(sign=0, exponent=-len(dtuple.digits))  # ty: ignore[invalid-argument-type]
     )
     low_threshold = threshold
     high_threshold = 1.0 - low_threshold
@@ -115,9 +115,9 @@ def auto_quantized_exponent(number: Decimal, threshold: float) -> int:
             break
         ntuple = norm.scaleb(1).as_tuple()
         norm = Decimal(
-            ntuple._replace(digits=ntuple.digits[ntuple.exponent :])  # type: ignore[arg-type, misc, index]
+            ntuple._replace(digits=ntuple.digits[ntuple.exponent :])  # ty: ignore[invalid-argument-type]
         )
-    return dtuple.exponent - norm.as_tuple().exponent  # type: ignore[operator]
+    return dtuple.exponent - norm.as_tuple().exponent  # ty: ignore[unsupported-operator]
 
 
 def auto_quantize(number: Decimal, threshold: float) -> Decimal:
@@ -156,7 +156,7 @@ def num_fractional_digits(number: Decimal) -> int:
     Returns:
       An integer, the number of fractional digits.
     """
-    return -number.as_tuple().exponent  # type: ignore[operator]
+    return -number.as_tuple().exponent  # ty: ignore[unsupported-operator]
 
 
 def infer_quantum_from_list(numbers: list[Decimal], threshold: float = 0.01) -> int:

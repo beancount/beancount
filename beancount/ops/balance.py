@@ -152,6 +152,7 @@ def check(entries, options_map):
 
             # Check if the amount is within bounds of the expected amount.
             diff_amount = amount.sub(balance_amount, expected_amount)
+            assert diff_amount.number is not None
 
             # Use the specified tolerance or automatically infer it.
             tolerance = get_balance_tolerance(entry, options_map)

@@ -99,6 +99,7 @@ def pad(entries, options_map):
                 # distinct from the cost).
                 balance_amount = pad_balance.get_currency_units(check_amount.currency)
                 diff_amount = amount.sub(balance_amount, check_amount)
+                assert diff_amount.number is not None
 
                 # Use the specified tolerance or automatically infer it.
                 tolerance = balance.get_balance_tolerance(entry, options_map)

@@ -135,6 +135,8 @@ from beancount.parser.grammar import ParserSyntaxError  # noqa: F401
 # ParserError = _rust.ParserError
 
 if TYPE_CHECKING:
+    from typing import BinaryIO
+
     from beancount.loader import OptionsMap
 
 
@@ -258,7 +260,10 @@ def parse_file(
 
     with contextlib.ExitStack() as ctx:
         if file == "-":
-            file_io: io.IOBase = sys.stdin.buffer  # type: ignore[assignment]
+            file_io: io.IOBase | BinaryIO = sys.stdin.buffer
+        # It would be more appropriate here to check for io.RawIOBase but
+        # that does not work for io.BytesIO despite it implementing the
+        # readinto() method.
         elif not isinstance(file, io.IOBase):
             file_io = ctx.enter_context(open(file, "rb"))
         else:

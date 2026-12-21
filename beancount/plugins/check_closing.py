@@ -65,6 +65,7 @@ def check_closing(entries, options_map):
                     entry.postings[i] = posting
 
                     # Insert a balance.
+                    assert posting.units is not None
                     date = entry.date + datetime.timedelta(days=1)
                     balance = data.Balance(
                         data.new_metadata("<check_closing>", 0),
