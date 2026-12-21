@@ -110,7 +110,7 @@ def _local_booking(entry):
             else:
                 cost_number = None if cost.number_per is MISSING else cost.number_per
             posting = posting._replace(
-                cost=position.Cost(cost_number, cost.currency, cost.date, cost.label)
+                cost=position.Cost(cost_number, cost.currency, cost.date, cost.label)  # ty: ignore[invalid-argument-type]
             )
             assert cost.date is not MISSING
             assert cost.label is not MISSING

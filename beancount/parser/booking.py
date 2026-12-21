@@ -20,7 +20,7 @@ from beancount.parser import booking_full
 class BookingError(NamedTuple):
     source: data.Meta
     message: str
-    entry: data.Transaction
+    entry: data.Transaction | None
 
 
 def book(incomplete_entries, options_map, initial_balances=None):

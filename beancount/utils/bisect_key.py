@@ -37,7 +37,7 @@ def bisect_left_with_key(
     """
 
     # see overloads, if no key function is given, T = U
-    keyfunc: Callable[[T], U] = key if key is not None else lambda x: x  # type: ignore[assignment,return-value]
+    keyfunc: Callable[[T], U] = key if key is not None else lambda x: x  # ty: ignore[invalid-assignment]
 
     lo = 0
     hi = len(sequence)
@@ -45,7 +45,7 @@ def bisect_left_with_key(
     while lo < hi:
         mid = (lo + hi) // 2
         # Python does not yet have a built-in way to add some "Comparable" bound to U
-        if keyfunc(sequence[mid]) < value:  # type: ignore[operator]
+        if keyfunc(sequence[mid]) < value:  # ty: ignore[unsupported-operator]
             lo = mid + 1
         else:
             hi = mid

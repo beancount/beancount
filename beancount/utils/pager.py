@@ -63,6 +63,7 @@ def create_pager(command, file):
     except OSError as exc:
         logging.error("Invalid pager: {}".format(exc))
     else:
+        assert pipe.stdin is not None
         stdin_wrapper = io.TextIOWrapper(pipe.stdin, "utf-8")
         file = stdin_wrapper
     return file, pipe
@@ -130,6 +131,8 @@ class ConditionalPager:
           data: A string, data to write to the output.
         """
         if self.file is None:
+            assert self.accumulated_data is not None
+            assert self.accumulated_lines is not None
             # Accumulate the new lines.
             self.accumulated_lines += data.count("\n")
             self.accumulated_data.append(data)
@@ -163,21 +166,23 @@ class ConditionalPager:
                 # Oops... we never reached the threshold. Flush the accumulated
                 # output to the file.
                 self.flush_accumulated(self.default_file)
-
+        # Absorb broken pipes that may occur on flush above.
+        except BrokenPipeError:
+            pass
+        finally:
             # Wait for the subprocess (if we have one).
             if self.pipe:
-                self.file.close()
-                self.pipe.wait()
+                try:
+                    if self.file:
+                        try:
+                            self.file.close()
+                        except BrokenPipeError:
+                            pass
+                finally:
+                    self.pipe.wait()
 
-        # Absorb broken pipes that may occur on flush or close above.
-        except BrokenPipeError:
-            return True
-
-        # Absorb broken pipes.
-        if isinstance(value, BrokenPipeError):
-            return True
-        elif value:
-            raise
+        # Absorb broken pipes; let any other exception propagate normally.
+        return isinstance(value, BrokenPipeError)
 
 
 @contextlib.contextmanager

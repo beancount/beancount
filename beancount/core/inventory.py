@@ -434,12 +434,12 @@ class Inventory(dict[tuple[str, Optional[Cost]], Position]):
             # Check if reducing.
             booking = (
                 MatchResult.REDUCED
-                if not same_sign(pos.units.number, units.number)  # type: ignore[arg-type]
+                if not same_sign(pos.units.number, units.number)  # ty: ignore[invalid-argument-type]
                 else MatchResult.AUGMENTED
             )
 
             # Compute the new number of units.
-            number = pos.units.number + units.number  # type: ignore[operator]
+            number = pos.units.number + units.number  # ty: ignore[unsupported-operator]
             if number == ZERO:
                 # If empty, delete the position.
                 del self[key]
@@ -477,8 +477,8 @@ class Inventory(dict[tuple[str, Optional[Cost]], Position]):
             )
         return self.add_amount(
             # Ignore the type errors, units could be None or cost a CostSpec
-            position.units,  # type: ignore[arg-type]
-            position.cost,  # type: ignore[arg-type]
+            position.units,  # ty: ignore[invalid-argument-type]
+            position.cost,  # ty: ignore[invalid-argument-type]
         )
 
     def add_inventory(self, other):

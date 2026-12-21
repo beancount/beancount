@@ -22,14 +22,11 @@ if TYPE_CHECKING:
     from typing import Any
     from typing import Iterator
 
+    from beancount.core import data
     from beancount.core.data import Account
-    from beancount.core.data import Balance
     from beancount.core.data import Currency
     from beancount.core.data import Directive
     from beancount.core.data import Directives
-    from beancount.core.data import Document
-    from beancount.core.data import Note
-    from beancount.core.data import Pad
 
     AccountsUseMap = tuple[dict[Account, datetime.date], dict[Account, datetime.date]]
 
@@ -70,7 +67,7 @@ class GetAccounts:
         method = getattr(self, entry.__class__.__name__)
         return set(method(entry))
 
-    def Transaction(_, entry: Transaction) -> Iterator[Account]:
+    def Transaction(_, entry: data.Transaction) -> Iterator[Account]:
         """Process a Transaction directive.
 
         Args:
@@ -81,7 +78,7 @@ class GetAccounts:
         for posting in entry.postings:
             yield posting.account
 
-    def Pad(_, entry: Pad) -> tuple[Account, Account]:
+    def Pad(_, entry: data.Pad) -> tuple[Account, Account]:
         """Process a Pad directive.
 
         Args:
@@ -91,7 +88,9 @@ class GetAccounts:
         """
         return (entry.account, entry.source_account)
 
-    def _one(_, entry: Open | Close | Balance | Note | Document) -> tuple[Account]:
+    def _one(
+        _, entry: data.Open | data.Close | data.Balance | data.Note | data.Document
+    ) -> tuple[Account]:
         """Process directives with a single account attribute.
 
         Args:
@@ -199,13 +198,13 @@ def get_all_payees(entries: Directives) -> list[str]:
     Returns:
       A set of payee strings.
     """
-    all_payees = set()
+    all_payees: set[str] = set()
     for entry in entries:
         if not isinstance(entry, Transaction):
             continue
-        all_payees.add(entry.payee)
-    all_payees.discard(None)
-    return sorted(all_payees)  # type: ignore[arg-type]
+        if entry.payee is not None:
+            all_payees.add(entry.payee)
+    return sorted(all_payees)
 
 
 def get_all_links(entries: Directives) -> list[str]:
@@ -259,11 +258,11 @@ def get_dict_accounts(account_names):
         nested_dict = leveldict
         for component in account.split(account_name):
             nested_dict = nested_dict.setdefault(component, OrderedDict())
-        nested_dict[get_dict_accounts.ACCOUNT_LABEL] = True
+        nested_dict[get_dict_accounts.ACCOUNT_LABEL] = True  # ty: ignore[missing-attribute]
     return leveldict
 
 
-get_dict_accounts.ACCOUNT_LABEL = "__root__"  # type: ignore[attr-defined]
+get_dict_accounts.ACCOUNT_LABEL = "__root__"  # ty: ignore[missing-attribute]
 
 
 def get_min_max_dates(

@@ -49,7 +49,11 @@ class Amount(NamedTuple("Amount", [("number", Optional[Decimal]), ("currency", s
     valid_types_number = (Decimal, type, type(None))
     valid_types_currency = (str, type, type(None))
 
-    def __new__(cls, number: Decimal, currency: str) -> Amount:
+    def __new__(
+        cls,
+        number: Decimal | type[MISSING] | None,
+        currency: str | type[MISSING] | None,
+    ) -> Amount:
         """Constructor from a number and currency.
 
         Args:
@@ -58,7 +62,7 @@ class Amount(NamedTuple("Amount", [("number", Optional[Decimal]), ("currency", s
         """
         assert isinstance(number, Amount.valid_types_number), repr(number)
         assert isinstance(currency, Amount.valid_types_currency), repr(currency)
-        return super().__new__(cls, number, currency)
+        return super().__new__(cls, number, currency)  # ty: ignore[invalid-argument-type]
 
     def to_string(self, dformat: DisplayFormatter = DEFAULT_FORMATTER) -> str:
         """Convert an Amount instance to a printable string.
@@ -112,7 +116,7 @@ class Amount(NamedTuple("Amount", [("number", Optional[Decimal]), ("currency", s
         Returns:
           True if this is less than the other Amount.
         """
-        return sortkey(self) < sortkey(other)
+        return sortkey(self) < sortkey(other)  # ty: ignore[unsupported-operator]
 
     def __hash__(self):
         """A hashing function for amounts. The hash includes the currency.

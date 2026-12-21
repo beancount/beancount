@@ -30,7 +30,7 @@ def memoize_recent_fileobj(function, cache_filename, expiration=None):
       A memoized version of the function.
     """
     urlcache = shelve.open(cache_filename, "c")
-    urlcache.lock = threading.Lock()  # Note: 'shelve' is not thread-safe.
+    lock = threading.Lock()  # Note: 'shelve' is not thread-safe.
 
     @functools.wraps(function)
     def memoized(*args, **kw):
@@ -43,7 +43,7 @@ def memoize_recent_fileobj(function, cache_filename, expiration=None):
         hash_ = md5.hexdigest()
         time_now = now()
         try:
-            with urlcache.lock:
+            with lock:
                 time_orig, contents = urlcache[hash_]
             if expiration is not None and (time_now - time_orig) > expiration:
                 raise KeyError
@@ -51,7 +51,7 @@ def memoize_recent_fileobj(function, cache_filename, expiration=None):
             fileobj = function(*args, **kw)
             if fileobj:
                 contents = fileobj.read()
-                with urlcache.lock:
+                with lock:
                     urlcache[hash_] = (time_now, contents)
             else:
                 contents = None
