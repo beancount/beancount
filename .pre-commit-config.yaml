@@ -1,4 +1,4 @@
-exclude: ^examples/.*\.output$
+exclude: ^(?:examples/.*\.output|beancount/parser/(?:grammar|lexer)\.[ch])$
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
