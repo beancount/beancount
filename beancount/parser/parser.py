@@ -248,6 +248,8 @@ def parse_file(
     """
     if encoding is not None and codecs.lookup(encoding).name != "utf-8":
         raise ValueError("Only UTF-8 encoded files are supported.")
+    if file is None:
+        raise TypeError("file must be a filename or file object, not None")
 
     filename = _normalize_filename(file, report_filename)
 
