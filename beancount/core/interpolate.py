@@ -5,6 +5,7 @@ __license__ = "GNU GPLv2"
 
 import collections
 import copy
+import decimal
 from decimal import Decimal
 from typing import NamedTuple
 
@@ -21,6 +22,7 @@ from beancount.core.number import MISSING
 from beancount.core.number import ONE
 from beancount.core.number import ZERO
 from beancount.core.number import D
+from beancount.core.number import num_fractional_digits
 from beancount.core.position import Cost
 from beancount.core.position import CostSpec
 from beancount.utils import defdict
@@ -389,6 +391,13 @@ def quantize_with_tolerance(tolerances, currency, number):
         # guarantees that, unless there is an error condition, the
         # quantized exponent is always equal to that of the
         # right-hand operand.
+        #
+        # A tolerance inferred from numbers with many fractional digits can
+        # require more digits than the default precision, so extend it to fit
+        # the result (plus one digit, in case rounding carries over).
         if is_tolerance_user_specified(quantum):
-            number = number.quantize(quantum)
+            num_digits = number.adjusted() + 1 + num_fractional_digits(quantum)
+            with decimal.localcontext() as ctx:
+                ctx.prec = max(ctx.prec, num_digits + 1)
+                number = number.quantize(quantum)
     return number

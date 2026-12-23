@@ -630,6 +630,24 @@ class TestQuantize(unittest.TestCase):
             interpolate.quantize_with_tolerance(tolerances, "CAD", D("100.123123123")),
         )
 
+    def test_quantize_with_tolerance__exceeds_context_precision(self):
+        # The quantized numbers have more digits than the default decimal context
+        # can hold (28).
+        tolerances = {"CAD": D("0.5E-26"), "USD": D("0.005")}
+        for number, currency, expected in [
+            ("118.5833333333333333333333333", "CAD", "118.58333333333333333333333330"),
+            ("-118.5833333333333333333333333", "CAD", "-118.58333333333333333333333330"),
+            ("100", "CAD", "100.00000000000000000000000000"),
+            ("0", "CAD", "0E-26"),
+            # Rounding carries over to one more digit.
+            ("99999999999999999999999999.999", "USD", "100000000000000000000000000.00"),
+        ]:
+            with self.subTest(number=number, currency=currency):
+                actual = interpolate.quantize_with_tolerance(
+                    tolerances, currency, D(number)
+                )
+                self.assertEqual(D(expected).as_tuple(), actual.as_tuple())
+
 
 if __name__ == "__main__":
     unittest.main()
