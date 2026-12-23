@@ -1,6 +1,7 @@
 __copyright__ = "Copyright (C) 2013-2021, 2024-2025  Martin Blais"
 __license__ = "GNU GPLv2"
 
+import re
 import unittest
 
 from beancount.core import amount
@@ -58,6 +59,12 @@ class TestAmount(unittest.TestCase):
 
         # Starting in v3 we will accept single character stock names.
         Amount.from_string("100.00 U")
+
+        # Currencies may not end with a special character.
+        for currency in ["CAC_", "C_", "USD_"]:
+            with self.subTest(currency=currency):
+                with self.assertRaises(ValueError):
+                    Amount.from_string(f"100 {currency}")
 
     def test_tostring(self):
         amount1 = Amount(D("100034.023"), "USD")
@@ -170,6 +177,48 @@ class TestAmount(unittest.TestCase):
         self.assertEqual(Amount(D("82.98"), "CAD"), amount.abs(Amount(D("82.98"), "CAD")))
         self.assertEqual(Amount(D("0"), "CAD"), amount.abs(Amount(D("0"), "CAD")))
         self.assertEqual(Amount(D("82.98"), "CAD"), amount.abs(Amount(D("-82.98"), "CAD")))
+
+
+class TestCurrencyRegexp(unittest.TestCase):
+    def test_valid(self):
+        for currency in [
+            "U",
+            "USD",
+            "VBTLX",
+            "BRK.B",
+            "HOOL_A",
+            "AB-C",
+            "A'B",
+            "V1",
+            "/ES",
+            "/6E",
+            "/NQH21",
+            "/NQH21_QNEG21C13100",
+        ]:
+            with self.subTest(currency=currency):
+                self.assertTrue(re.fullmatch(amount.CURRENCY_RE, currency))
+
+    def test_invalid(self):
+        for currency in [
+            "",
+            "usd",
+            "1USD",
+            "_USD",
+            "CAC_",
+            "C_",
+            "C-",
+            "C.",
+            "C'",
+            "/",
+            "/123",
+        ]:
+            with self.subTest(currency=currency):
+                self.assertIsNone(re.fullmatch(amount.CURRENCY_RE, currency))
+
+    def test_search_excludes_trailing_special(self):
+        # A trailing special character must not be absorbed into the match.
+        self.assertEqual("A", re.search(amount.CURRENCY_RE, "A-x").group(0))
+        self.assertEqual("USD", re.search(amount.CURRENCY_RE, "USD. ").group(0))
 
 
 if __name__ == "__main__":

@@ -66,6 +66,118 @@ class TestLeafOnly(unittest.TestCase):
         """
         self.assertEqual(0, len(errors))
 
+    @loader.load_doc(expect_errors=True)
+    def test_close_with_open_child(self, _, errors, __):
+        """
+        plugin "beancount.plugins.leafonly"
+
+        2011-01-01 open Expenses:Food
+        2011-01-01 open Expenses:Food:Restaurant
+        2011-01-01 open Assets:Other
+
+        2011-05-17 * "Something"
+          Expenses:Food:Restaurant   1.00 USD
+          Assets:Other              -1.00 USD
+
+        2011-06-01 close Expenses:Food
+        """
+        self.assertEqual(1, len(errors))
+        self.assertRegex(errors[0].message, "Expenses:Food")
+        self.assertRegex(errors[0].message, "Expenses:Food:Restaurant")
+
+    @loader.load_doc(expect_errors=True)
+    def test_close_before_child(self, _, errors, __):
+        """
+        plugin "beancount.plugins.leafonly"
+
+        2011-01-01 open Expenses:Food
+        2011-01-01 open Expenses:Food:Restaurant
+        2011-01-01 open Assets:Other
+
+        2011-05-17 * "Something"
+          Expenses:Food:Restaurant   1.00 USD
+          Assets:Other              -1.00 USD
+
+        2011-06-01 close Expenses:Food
+        2011-06-02 close Expenses:Food:Restaurant
+        """
+        self.assertEqual(1, len(errors))
+        self.assertRegex(errors[0].message, "Expenses:Food")
+        self.assertRegex(errors[0].message, "Expenses:Food:Restaurant")
+
+    @loader.load_doc(expect_errors=False)
+    def test_close_same_date_as_child(self, _, errors, __):
+        """
+        plugin "beancount.plugins.leafonly"
+
+        2011-01-01 open Expenses:Food
+        2011-01-01 open Expenses:Food:Restaurant
+        2011-01-01 open Assets:Other
+
+        2011-05-17 * "Something"
+          Expenses:Food:Restaurant   1.00 USD
+          Assets:Other              -1.00 USD
+
+        2011-06-01 close Expenses:Food:Restaurant
+        2011-06-01 close Expenses:Food
+        """
+        self.assertEqual(0, len(errors))
+
+    @loader.load_doc(expect_errors=False)
+    def test_close_after_child(self, _, errors, __):
+        """
+        plugin "beancount.plugins.leafonly"
+
+        2011-01-01 open Expenses:Food
+        2011-01-01 open Expenses:Food:Restaurant
+        2011-01-01 open Assets:Other
+
+        2011-05-17 * "Something"
+          Expenses:Food:Restaurant   1.00 USD
+          Assets:Other              -1.00 USD
+
+        2011-05-31 close Expenses:Food:Restaurant
+        2011-06-01 close Expenses:Food
+        """
+        self.assertEqual(0, len(errors))
+
+    @loader.load_doc(expect_errors=True)
+    def test_close_with_open_grandchild(self, _, errors, __):
+        """
+        plugin "beancount.plugins.leafonly"
+
+        2011-01-01 open Expenses:Food
+        2011-01-01 open Expenses:Food:Sub:Leaf
+        2011-01-01 open Assets:Other
+
+        2011-05-17 * "Something"
+          Expenses:Food:Sub:Leaf   1.00 USD
+          Assets:Other            -1.00 USD
+
+        2011-06-01 close Expenses:Food
+        """
+        self.assertEqual(1, len(errors))
+        self.assertRegex(errors[0].message, "Expenses:Food")
+        self.assertRegex(errors[0].message, "Expenses:Food:Sub:Leaf")
+
+    @loader.load_doc(expect_errors=False)
+    def test_close_after_grandchild(self, _, errors, __):
+        """
+        plugin "beancount.plugins.leafonly"
+
+        2011-01-01 open Expenses:Food
+        2011-01-01 open Expenses:Food:Sub:Leaf
+        2011-01-01 open Assets:Other
+
+        2011-05-17 * "Something"
+          Expenses:Food:Sub:Leaf   1.00 USD
+          Assets:Other            -1.00 USD
+
+        2011-05-31 close Expenses:Food:Sub:Leaf
+        2011-06-01 close Expenses:Food
+        """
+        self.assertEqual(0, len(errors))
+
 
 if __name__ == "__main__":
     unittest.main()
