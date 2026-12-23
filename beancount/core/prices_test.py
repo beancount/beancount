@@ -94,6 +94,49 @@ class TestPriceMap(unittest.TestCase):
         self.assertEqual(5, len(price_map[("CAD", "USD")]))
 
     @loader.load_doc()
+    def test_build_price_map_conflicting_inverse(self, entries, _, __):
+        """
+        2020-01-01 price EUR 1 USD
+        2020-01-02 price EUR 2 USD
+        2020-01-03 price USD 0.1 EUR
+        2020-01-03 price EUR 4 USD
+        2020-01-04 price USD 0.5 EUR
+        """
+        price_map = prices.build_price_map(entries)
+        self.assertEqual([("EUR", "USD")], price_map.forward_pairs)
+        self.assertEqual(
+            [(datetime.date(2020, 1, 3), D("4")), (datetime.date(2020, 1, 4), D("2"))],
+            price_map[("EUR", "USD")][-2:],
+        )
+        self.assertEqual(D("0.25"), price_map[("USD", "EUR")][-2][1])
+
+    @loader.load_doc()
+    def test_build_price_map_conflicting_inverse_zero(self, entries, _, __):
+        """
+        2020-01-01 price EUR 1 USD
+        2020-01-02 price EUR 0 USD
+        2020-01-02 price USD 0.5 EUR
+        """
+        price_map = prices.build_price_map(entries)
+        self.assertEqual(
+            (datetime.date(2020, 1, 2), D("0")), price_map[("EUR", "USD")][-1]
+        )
+        self.assertEqual(
+            [(datetime.date(2020, 1, 1), D("1"))], price_map[("USD", "EUR")]
+        )
+
+    @loader.load_doc()
+    def test_build_price_map_conflicting_inverse_tie(self, entries, _, __):
+        """
+        2020-01-01 price EUR 4 USD
+        2020-01-01 price USD 0.1 EUR
+        """
+        price_map = prices.build_price_map(entries)
+        self.assertEqual(
+            [(datetime.date(2020, 1, 1), D("10"))], price_map[("EUR", "USD")]
+        )
+
+    @loader.load_doc()
     def test_build_price_map_zero_prices(self, entries, _, __):
         """
         1999-12-27 commodity EFA

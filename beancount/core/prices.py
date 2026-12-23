@@ -67,7 +67,8 @@ def build_price_map(entries):
     If inverse price pairs are found, e.g. USD in AUD and AUD in USD, the
     inverse that has the smallest number of price points is converted into the
     one that has the most price points. In that way they are reconciled into a
-    single one.
+    single one. When the counts differ, a direct price in the more common
+    direction takes precedence over an inverted price on the same date.
 
     Args:
       entries: A list of directives, hopefully including some Price and/or
@@ -110,7 +111,12 @@ def build_price_map(entries):
         del price_map[remove]
 
         inverted_list = [(date, ONE / rate) for (date, rate) in remove_list if rate != ZERO]
-        insert_list.extend(inverted_list)
+        if len(remove_list) < len(insert_list):
+            # Deduplication keeps the last rate, so put fallback rates first.
+            insert_list[:0] = inverted_list
+        else:
+            # Preserve the existing order when the counts tie.
+            insert_list.extend(inverted_list)
 
     # Unzip and sort each of the entries and eliminate duplicates on the date.
     sorted_price_map = PriceMap(
