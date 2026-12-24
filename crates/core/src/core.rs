@@ -607,15 +607,66 @@ impl std::fmt::Display for NumberEvalError {
 
 impl std::error::Error for NumberEvalError {}
 
-fn clean_decimal_literal(raw: &str) -> String {
-  raw
-    .chars()
-    .filter(|c| *c != ',' && *c != ' ' && *c != '_')
-    .collect()
+fn normalize_decimal_literal(raw: &str) -> Result<String, NumberEvalError> {
+  let invalid = || NumberEvalError {
+    message: format!("Invalid number format: '{}'", raw),
+  };
+
+  let compact: String = raw.chars().filter(|c| *c != ' ' && *c != '_').collect();
+  let compact = compact.trim();
+  if compact.is_empty() {
+    return Ok(String::new());
+  }
+
+  let (sign, body) = match compact.as_bytes()[0] {
+    b'+' | b'-' => (&compact[..1], &compact[1..]),
+    _ => ("", compact),
+  };
+
+  let mut cleaned = String::with_capacity(compact.len());
+  cleaned.push_str(sign);
+  let mut digits = 0usize;
+  let mut comma = false;
+  let mut dot = false;
+
+  for (index, ch) in body.char_indices() {
+    match ch {
+      ',' => {
+        if digits == 0 || digits > 3 || (comma && digits != 3) || dot {
+          return Err(invalid());
+        }
+        comma = true;
+        digits = 0;
+      }
+      '.' => {
+        if index == 0 || (comma && digits != 3) {
+          return Err(invalid());
+        }
+        dot = true;
+        digits = 0;
+        cleaned.push('.');
+      }
+      '0'..='9' => {
+        digits += 1;
+        cleaned.push(ch);
+      }
+      _ => cleaned.push(ch),
+    }
+  }
+
+  if comma && !dot && digits != 3 {
+    return Err(invalid());
+  }
+
+  Ok(cleaned)
+}
+
+pub fn validate_decimal_literal(raw: &str) -> Result<(), NumberEvalError> {
+  normalize_decimal_literal(raw).map(|_| ())
 }
 
 pub fn parse_decimal_literal(raw: &str) -> Result<Decimal, NumberEvalError> {
-  let cleaned = clean_decimal_literal(raw);
+  let cleaned = normalize_decimal_literal(raw)?;
   if cleaned.trim().is_empty() {
     return Ok(Decimal::ZERO);
   }
@@ -634,15 +685,108 @@ pub fn number_expr_to_decimal(num: &NumberExpr) -> Result<Decimal, NumberEvalErr
     NumberExpr::Binary { left, op, right } => {
       let lhs = number_expr_to_decimal(left)?;
       let rhs = number_expr_to_decimal(right)?;
-      let result = match op {
-        BinaryOp::Add => lhs + rhs,
-        BinaryOp::Sub => lhs - rhs,
-        BinaryOp::Mul => lhs * rhs,
-        BinaryOp::Div => lhs / rhs,
-      };
-      Ok(result)
+      match op {
+        BinaryOp::Add => lhs.checked_add(rhs),
+        BinaryOp::Sub => lhs.checked_sub(rhs),
+        BinaryOp::Mul => lhs.checked_mul(rhs),
+        BinaryOp::Div => {
+          if rhs.is_zero() {
+            if lhs.is_zero() {
+              return Err(NumberEvalError {
+                message: "InvalidOperation: division 0 / 0".to_string(),
+              });
+            }
+            return Err(NumberEvalError {
+              message: "DivisionByZero: division by zero".to_string(),
+            });
+          }
+          lhs.checked_div(rhs)
+        }
+      }
+      .ok_or_else(|| NumberEvalError {
+        message: "InvalidOperation: decimal arithmetic overflow".to_string(),
+      })
     }
   }
+}
+
+fn number_error(meta: &ast::Meta, err: NumberEvalError) -> ParseError {
+  ParseError {
+    line: meta.line,
+    column: meta.column,
+    message: err.message,
+  }
+}
+
+fn validate_number_expr(expr: &NumberExpr, meta: &ast::Meta) -> Result<(), ParseError> {
+  match expr {
+    NumberExpr::Missing => Ok(()),
+    NumberExpr::Literal(raw) => {
+      validate_decimal_literal(raw).map_err(|err| number_error(meta, err))
+    }
+    NumberExpr::Binary { .. } => {
+      number_expr_to_decimal(expr).map_err(|err| number_error(meta, err))?;
+      Ok(())
+    }
+  }
+}
+
+fn validate_posting_number_exprs(posting: &Posting) -> Result<(), ParseError> {
+  if let Some(amount) = &posting.amount {
+    validate_number_expr(&amount.number, &posting.meta)?;
+  }
+  if let Some(cost) = &posting.cost {
+    validate_number_expr(&cost.number, &posting.meta)?;
+  }
+  if let Some(cost_spec) = &posting.cost_spec
+    && let Some(amount) = &cost_spec.amount
+  {
+    if let Some(per) = &amount.per {
+      validate_number_expr(per, &posting.meta)?;
+    }
+    if let Some(total) = &amount.total {
+      validate_number_expr(total, &posting.meta)?;
+    }
+  }
+  if let Some(price) = &posting.price_annotation {
+    validate_number_expr(&price.number, &posting.meta)?;
+  }
+  Ok(())
+}
+
+pub fn validate_directive_number_exprs(directive: &Directive) -> Result<(), ParseError> {
+  match directive {
+    Directive::Balance(balance) => {
+      validate_number_expr(&balance.amount.number, &balance.meta)?;
+      if let Some(tolerance) = balance.tolerance.as_deref() {
+        validate_decimal_literal(tolerance)
+          .map_err(|err| number_error(&balance.meta, err))?;
+      }
+    }
+    Directive::Price(price) => {
+      validate_number_expr(&price.amount.number, &price.meta)?;
+    }
+    Directive::Transaction(transaction) => {
+      for posting in &transaction.postings {
+        validate_posting_number_exprs(posting)?;
+      }
+    }
+    Directive::Custom(custom) => {
+      for value in &custom.values {
+        match value {
+          CustomValue::Amount(amount) => {
+            validate_number_expr(&amount.number, &custom.meta)?;
+          }
+          CustomValue::Number(number) => {
+            validate_number_expr(number, &custom.meta)?;
+          }
+          _ => {}
+        }
+      }
+    }
+    _ => {}
+  }
+  Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

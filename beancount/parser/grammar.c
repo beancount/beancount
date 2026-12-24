@@ -112,12 +112,14 @@ void build_grammar_error_from_exception(YYLTYPE* loc, PyObject* builder)
       /* Build and accumulate a new error object. {27d1d459c5cd} */
       PyObject* rv = PyObject_CallMethod(builder, "build_grammar_error", "OiOOO",
                                          loc->file_name, loc->first_line,
-                                         pvalue, ptype, ptraceback);
+                                         pvalue, ptype,
+                                         ptraceback ? ptraceback : Py_None);
       if (rv == NULL) {
           /* Note: Leave the internal error trickling up its detail. */
           /* PyErr_SetString(PyExc_RuntimeError, */
           /*                 "Internal error: While building exception"); */
       }
+      Py_XDECREF(rv);
   }
   else {
       PyErr_SetString(PyExc_RuntimeError,
@@ -146,7 +148,7 @@ void yyerror(YYLTYPE* loc, yyscan_t scanner, PyObject* builder, char const* mess
 #define DECREF(...) _CC_FUNC(Py_DECREF, __VA_ARGS__)
 
 
-#line 150 "beancount/parser/grammar.c"
+#line 152 "beancount/parser/grammar.c"
 
 # ifndef YY_CAST
 #  ifdef __cplusplus
@@ -674,20 +676,20 @@ static const yytype_int8 yytranslate[] =
 /* YYRLINE[YYN] -- Source line where rule number YYN was defined.  */
 static const yytype_int16 yyrline[] =
 {
-       0,   289,   289,   293,   297,   301,   305,   310,   310,   317,
-     318,   323,   328,   333,   338,   343,   347,   353,   357,   363,
-     368,   373,   381,   386,   391,   398,   405,   409,   413,   417,
-     418,   421,   424,   431,   436,   441,   446,   453,   460,   466,
-     467,   468,   469,   470,   471,   472,   473,   474,   475,   482,
-     487,   491,   496,   501,   508,   513,   517,   524,   529,   534,
-     541,   548,   555,   565,   572,   579,   580,   587,   594,   601,
-     608,   615,   622,   629,   637,   638,   645,   646,   653,   658,
-     663,   671,   678,   683,   688,   695,   700,   705,   712,   713,
-     714,   715,   722,   729,   736,   743,   749,   752,   759,   764,
-     769,   774,   779,   784,   795,   800,   807,   814,   815,   816,
-     817,   818,   819,   820,   821,   822,   823,   824,   825,   828,
-     835,   842,   847,   854,   855,   856,   857,   858,   859,   860,
-     863,   864,   865,   870,   888,   896
+       0,   291,   291,   295,   299,   303,   307,   312,   312,   319,
+     320,   329,   338,   347,   356,   365,   369,   375,   379,   385,
+     390,   395,   403,   408,   413,   420,   427,   431,   435,   439,
+     440,   443,   446,   453,   458,   463,   468,   475,   482,   488,
+     489,   490,   491,   492,   493,   494,   495,   496,   497,   504,
+     509,   513,   518,   523,   530,   535,   539,   546,   551,   556,
+     563,   570,   577,   587,   594,   601,   602,   609,   616,   623,
+     630,   637,   644,   651,   659,   660,   667,   668,   675,   680,
+     685,   693,   700,   705,   710,   717,   722,   727,   734,   735,
+     736,   737,   744,   751,   758,   765,   771,   774,   781,   786,
+     791,   796,   801,   806,   817,   822,   829,   836,   837,   838,
+     839,   840,   841,   842,   843,   844,   845,   846,   847,   850,
+     857,   864,   869,   876,   877,   878,   879,   880,   881,   882,
+     885,   886,   887,   892,   910,   918
 };
 #endif
 
@@ -1824,398 +1826,418 @@ yyreduce:
   switch (yyn)
     {
   case 2: /* txn: TXN  */
-#line 290 "beancount/parser/grammar.y"
+#line 292 "beancount/parser/grammar.y"
     {
       (yyval.character) = '*';
     }
-#line 1832 "beancount/parser/grammar.c"
+#line 1834 "beancount/parser/grammar.c"
     break;
 
   case 3: /* txn: FLAG  */
-#line 294 "beancount/parser/grammar.y"
+#line 296 "beancount/parser/grammar.y"
     {
         (yyval.character) = (yyvsp[0].character);
     }
-#line 1840 "beancount/parser/grammar.c"
+#line 1842 "beancount/parser/grammar.c"
     break;
 
   case 4: /* txn: ASTERISK  */
-#line 298 "beancount/parser/grammar.y"
+#line 300 "beancount/parser/grammar.y"
     {
         (yyval.character) = '*';
     }
-#line 1848 "beancount/parser/grammar.c"
+#line 1850 "beancount/parser/grammar.c"
     break;
 
   case 5: /* txn: HASH  */
-#line 302 "beancount/parser/grammar.y"
+#line 304 "beancount/parser/grammar.y"
     {
         (yyval.character) = '#';
     }
-#line 1856 "beancount/parser/grammar.c"
+#line 1858 "beancount/parser/grammar.c"
     break;
 
   case 6: /* txn: CAPITAL  */
-#line 306 "beancount/parser/grammar.y"
+#line 308 "beancount/parser/grammar.y"
     {
         (yyval.character) = (yyvsp[0].character);
     }
-#line 1864 "beancount/parser/grammar.c"
+#line 1866 "beancount/parser/grammar.c"
     break;
 
   case 10: /* number_expr: number_expr PLUS number_expr  */
-#line 319 "beancount/parser/grammar.y"
+#line 321 "beancount/parser/grammar.y"
     {
       (yyval.pyobj) = PyNumber_Add((yyvsp[-2].pyobj), (yyvsp[0].pyobj));
       DECREF((yyvsp[-2].pyobj), (yyvsp[0].pyobj));
+      if ((yyval.pyobj) == NULL) {
+          build_grammar_error_from_exception(&yyloc, builder);
+          YYERROR;
+      }
     }
-#line 1873 "beancount/parser/grammar.c"
+#line 1879 "beancount/parser/grammar.c"
     break;
 
   case 11: /* number_expr: number_expr MINUS number_expr  */
-#line 324 "beancount/parser/grammar.y"
+#line 330 "beancount/parser/grammar.y"
     {
         (yyval.pyobj) = PyNumber_Subtract((yyvsp[-2].pyobj), (yyvsp[0].pyobj));
         DECREF((yyvsp[-2].pyobj), (yyvsp[0].pyobj));
+        if ((yyval.pyobj) == NULL) {
+            build_grammar_error_from_exception(&yyloc, builder);
+            YYERROR;
+        }
     }
-#line 1882 "beancount/parser/grammar.c"
+#line 1892 "beancount/parser/grammar.c"
     break;
 
   case 12: /* number_expr: number_expr ASTERISK number_expr  */
-#line 329 "beancount/parser/grammar.y"
+#line 339 "beancount/parser/grammar.y"
     {
         (yyval.pyobj) = PyNumber_Multiply((yyvsp[-2].pyobj), (yyvsp[0].pyobj));
         DECREF((yyvsp[-2].pyobj), (yyvsp[0].pyobj));
+        if ((yyval.pyobj) == NULL) {
+            build_grammar_error_from_exception(&yyloc, builder);
+            YYERROR;
+        }
     }
-#line 1891 "beancount/parser/grammar.c"
+#line 1905 "beancount/parser/grammar.c"
     break;
 
   case 13: /* number_expr: number_expr SLASH number_expr  */
-#line 334 "beancount/parser/grammar.y"
+#line 348 "beancount/parser/grammar.y"
     {
         (yyval.pyobj) = PyNumber_TrueDivide((yyvsp[-2].pyobj), (yyvsp[0].pyobj));
         DECREF((yyvsp[-2].pyobj), (yyvsp[0].pyobj));
+        if ((yyval.pyobj) == NULL) {
+            build_grammar_error_from_exception(&yyloc, builder);
+            YYERROR;
+        }
     }
-#line 1900 "beancount/parser/grammar.c"
+#line 1918 "beancount/parser/grammar.c"
     break;
 
   case 14: /* number_expr: MINUS number_expr  */
-#line 339 "beancount/parser/grammar.y"
+#line 357 "beancount/parser/grammar.y"
     {
         (yyval.pyobj) = PyNumber_Negative((yyvsp[0].pyobj));
         DECREF((yyvsp[0].pyobj));
+        if ((yyval.pyobj) == NULL) {
+            build_grammar_error_from_exception(&yyloc, builder);
+            YYERROR;
+        }
     }
-#line 1909 "beancount/parser/grammar.c"
+#line 1931 "beancount/parser/grammar.c"
     break;
 
   case 15: /* number_expr: PLUS number_expr  */
-#line 344 "beancount/parser/grammar.y"
+#line 366 "beancount/parser/grammar.y"
     {
         (yyval.pyobj) = (yyvsp[0].pyobj);
     }
-#line 1917 "beancount/parser/grammar.c"
+#line 1939 "beancount/parser/grammar.c"
     break;
 
   case 16: /* number_expr: LPAREN number_expr RPAREN  */
-#line 348 "beancount/parser/grammar.y"
+#line 370 "beancount/parser/grammar.y"
     {
         (yyval.pyobj) = (yyvsp[-1].pyobj);
     }
-#line 1925 "beancount/parser/grammar.c"
+#line 1947 "beancount/parser/grammar.c"
     break;
 
   case 17: /* currency: CURRENCY  */
-#line 354 "beancount/parser/grammar.y"
+#line 376 "beancount/parser/grammar.y"
     {
         (yyval.pyobj) = (yyvsp[0].pyobj);
     }
-#line 1933 "beancount/parser/grammar.c"
+#line 1955 "beancount/parser/grammar.c"
     break;
 
   case 18: /* currency: CAPITAL  */
-#line 358 "beancount/parser/grammar.y"
+#line 380 "beancount/parser/grammar.y"
     {
         (yyval.pyobj) = PyUnicode_FromStringAndSize(&(yyvsp[0].character), 1);
     }
-#line 1941 "beancount/parser/grammar.c"
+#line 1963 "beancount/parser/grammar.c"
     break;
 
   case 19: /* txn_strings: %empty  */
-#line 364 "beancount/parser/grammar.y"
+#line 386 "beancount/parser/grammar.y"
     {
         Py_INCREF(Py_None);
         (yyval.pyobj) = Py_None;
     }
-#line 1950 "beancount/parser/grammar.c"
+#line 1972 "beancount/parser/grammar.c"
     break;
 
   case 20: /* txn_strings: txn_strings STRING  */
-#line 369 "beancount/parser/grammar.y"
+#line 391 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "handle_list", "OO", (yyvsp[-1].pyobj), (yyvsp[0].pyobj));
     }
-#line 1959 "beancount/parser/grammar.c"
+#line 1981 "beancount/parser/grammar.c"
     break;
 
   case 21: /* txn_strings: txn_strings PIPE  */
-#line 374 "beancount/parser/grammar.y"
+#line 396 "beancount/parser/grammar.y"
     {
         BUILDY(,
                (yyval.pyobj), "pipe_deprecated_error", "");
         (yyval.pyobj) = (yyvsp[-1].pyobj);
     }
-#line 1969 "beancount/parser/grammar.c"
+#line 1991 "beancount/parser/grammar.c"
     break;
 
   case 22: /* tags_links: %empty  */
-#line 382 "beancount/parser/grammar.y"
+#line 404 "beancount/parser/grammar.y"
     {
         BUILDY(,
                (yyval.pyobj), "tag_link_new", "");
     }
-#line 1978 "beancount/parser/grammar.c"
+#line 2000 "beancount/parser/grammar.c"
     break;
 
   case 23: /* tags_links: tags_links LINK  */
-#line 387 "beancount/parser/grammar.y"
+#line 409 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "tag_link_LINK", "OO", (yyvsp[-1].pyobj), (yyvsp[0].pyobj));
     }
-#line 1987 "beancount/parser/grammar.c"
+#line 2009 "beancount/parser/grammar.c"
     break;
 
   case 24: /* tags_links: tags_links TAG  */
-#line 392 "beancount/parser/grammar.y"
+#line 414 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "tag_link_TAG", "OO", (yyvsp[-1].pyobj), (yyvsp[0].pyobj));
     }
-#line 1996 "beancount/parser/grammar.c"
+#line 2018 "beancount/parser/grammar.c"
     break;
 
   case 25: /* transaction: DATE txn txn_strings tags_links eol posting_or_kv_list  */
-#line 399 "beancount/parser/grammar.y"
+#line 421 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-5].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "transaction", "ObOOO", (yyvsp[-5].pyobj), (yyvsp[-4].character), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
     }
-#line 2005 "beancount/parser/grammar.c"
+#line 2027 "beancount/parser/grammar.c"
     break;
 
   case 26: /* optflag: %empty  */
-#line 406 "beancount/parser/grammar.y"
+#line 428 "beancount/parser/grammar.y"
     {
         (yyval.character) = '\0';
     }
-#line 2013 "beancount/parser/grammar.c"
+#line 2035 "beancount/parser/grammar.c"
     break;
 
   case 27: /* optflag: ASTERISK  */
-#line 410 "beancount/parser/grammar.y"
+#line 432 "beancount/parser/grammar.y"
     {
         (yyval.character) = '*';
     }
-#line 2021 "beancount/parser/grammar.c"
+#line 2043 "beancount/parser/grammar.c"
     break;
 
   case 28: /* optflag: HASH  */
-#line 414 "beancount/parser/grammar.y"
+#line 436 "beancount/parser/grammar.y"
     {
         (yyval.character) = '#';
     }
-#line 2029 "beancount/parser/grammar.c"
+#line 2051 "beancount/parser/grammar.c"
     break;
 
   case 32: /* account: ACCOUNT  */
-#line 425 "beancount/parser/grammar.y"
+#line 447 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[0].pyobj)),
                (yyval.pyobj), "account", "O", (yyvsp[0].pyobj));
     }
-#line 2038 "beancount/parser/grammar.c"
+#line 2060 "beancount/parser/grammar.c"
     break;
 
   case 33: /* posting: INDENT optflag account incomplete_amount cost_spec eol  */
-#line 432 "beancount/parser/grammar.y"
+#line 454 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[-1].pyobj)),
                (yyval.pyobj), "posting", "OOOOOb", (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[-1].pyobj), Py_None, Py_False, (yyvsp[-4].character));
     }
-#line 2047 "beancount/parser/grammar.c"
+#line 2069 "beancount/parser/grammar.c"
     break;
 
   case 34: /* posting: INDENT optflag account incomplete_amount cost_spec AT price_annotation eol  */
-#line 437 "beancount/parser/grammar.y"
+#line 459 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-5].pyobj), (yyvsp[-4].pyobj), (yyvsp[-3].pyobj), (yyvsp[-1].pyobj)),
                (yyval.pyobj), "posting", "OOOOOb", (yyvsp[-5].pyobj), (yyvsp[-4].pyobj), (yyvsp[-3].pyobj), (yyvsp[-1].pyobj), Py_False, (yyvsp[-6].character));
     }
-#line 2056 "beancount/parser/grammar.c"
+#line 2078 "beancount/parser/grammar.c"
     break;
 
   case 35: /* posting: INDENT optflag account incomplete_amount cost_spec ATAT price_annotation eol  */
-#line 442 "beancount/parser/grammar.y"
+#line 464 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-5].pyobj), (yyvsp[-4].pyobj), (yyvsp[-3].pyobj), (yyvsp[-1].pyobj)),
                (yyval.pyobj), "posting", "OOOOOb", (yyvsp[-5].pyobj), (yyvsp[-4].pyobj), (yyvsp[-3].pyobj), (yyvsp[-1].pyobj), Py_True, (yyvsp[-6].character));
     }
-#line 2065 "beancount/parser/grammar.c"
+#line 2087 "beancount/parser/grammar.c"
     break;
 
   case 36: /* posting: INDENT optflag account eol  */
-#line 447 "beancount/parser/grammar.y"
+#line 469 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj)),
                (yyval.pyobj), "posting", "OOOOOb", (yyvsp[-1].pyobj), MISSING_OBJ, Py_None, Py_None, Py_False, (yyvsp[-2].character));
     }
-#line 2074 "beancount/parser/grammar.c"
+#line 2096 "beancount/parser/grammar.c"
     break;
 
   case 37: /* key_value: KEY COLON key_value_value  */
-#line 454 "beancount/parser/grammar.y"
+#line 476 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "key_value", "OO", (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
     }
-#line 2083 "beancount/parser/grammar.c"
+#line 2105 "beancount/parser/grammar.c"
     break;
 
   case 38: /* key_value_line: INDENT key_value eol  */
-#line 461 "beancount/parser/grammar.y"
+#line 483 "beancount/parser/grammar.y"
     {
         (yyval.pyobj) = (yyvsp[-1].pyobj);
     }
-#line 2091 "beancount/parser/grammar.c"
+#line 2113 "beancount/parser/grammar.c"
     break;
 
   case 48: /* key_value_value: %empty  */
-#line 476 "beancount/parser/grammar.y"
+#line 498 "beancount/parser/grammar.y"
     {
         Py_INCREF(Py_None);
         (yyval.pyobj) = Py_None;
     }
-#line 2100 "beancount/parser/grammar.c"
+#line 2122 "beancount/parser/grammar.c"
     break;
 
   case 49: /* posting_or_kv_list: %empty  */
-#line 483 "beancount/parser/grammar.y"
+#line 505 "beancount/parser/grammar.y"
     {
         Py_INCREF(Py_None);
         (yyval.pyobj) = Py_None;
     }
-#line 2109 "beancount/parser/grammar.c"
+#line 2131 "beancount/parser/grammar.c"
     break;
 
   case 50: /* posting_or_kv_list: posting_or_kv_list INDENT eol  */
-#line 488 "beancount/parser/grammar.y"
+#line 510 "beancount/parser/grammar.y"
     {
         (yyval.pyobj) = (yyvsp[-2].pyobj);
     }
-#line 2117 "beancount/parser/grammar.c"
+#line 2139 "beancount/parser/grammar.c"
     break;
 
   case 51: /* posting_or_kv_list: posting_or_kv_list INDENT tags_links eol  */
-#line 492 "beancount/parser/grammar.y"
+#line 514 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-3].pyobj), (yyvsp[-1].pyobj)),
                (yyval.pyobj), "handle_list", "OO", (yyvsp[-3].pyobj), (yyvsp[-1].pyobj));
     }
-#line 2126 "beancount/parser/grammar.c"
+#line 2148 "beancount/parser/grammar.c"
     break;
 
   case 52: /* posting_or_kv_list: posting_or_kv_list key_value_line  */
-#line 497 "beancount/parser/grammar.y"
+#line 519 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "handle_list", "OO", (yyvsp[-1].pyobj), (yyvsp[0].pyobj));
     }
-#line 2135 "beancount/parser/grammar.c"
+#line 2157 "beancount/parser/grammar.c"
     break;
 
   case 53: /* posting_or_kv_list: posting_or_kv_list posting  */
-#line 502 "beancount/parser/grammar.y"
+#line 524 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "handle_list", "OO", (yyvsp[-1].pyobj), (yyvsp[0].pyobj));
     }
-#line 2144 "beancount/parser/grammar.c"
+#line 2166 "beancount/parser/grammar.c"
     break;
 
   case 54: /* key_value_list: %empty  */
-#line 509 "beancount/parser/grammar.y"
+#line 531 "beancount/parser/grammar.y"
     {
         Py_INCREF(Py_None);
         (yyval.pyobj) = Py_None;
     }
-#line 2153 "beancount/parser/grammar.c"
+#line 2175 "beancount/parser/grammar.c"
     break;
 
   case 55: /* key_value_list: key_value_list INDENT eol  */
-#line 514 "beancount/parser/grammar.y"
+#line 536 "beancount/parser/grammar.y"
     {
         (yyval.pyobj) = (yyvsp[-2].pyobj);
     }
-#line 2161 "beancount/parser/grammar.c"
+#line 2183 "beancount/parser/grammar.c"
     break;
 
   case 56: /* key_value_list: key_value_list key_value_line  */
-#line 518 "beancount/parser/grammar.y"
+#line 540 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "handle_list", "OO", (yyvsp[-1].pyobj), (yyvsp[0].pyobj));
     }
-#line 2170 "beancount/parser/grammar.c"
+#line 2192 "beancount/parser/grammar.c"
     break;
 
   case 57: /* currency_list: %empty  */
-#line 525 "beancount/parser/grammar.y"
+#line 547 "beancount/parser/grammar.y"
     {
         Py_INCREF(Py_None);
         (yyval.pyobj) = Py_None;
     }
-#line 2179 "beancount/parser/grammar.c"
+#line 2201 "beancount/parser/grammar.c"
     break;
 
   case 58: /* currency_list: currency  */
-#line 530 "beancount/parser/grammar.y"
+#line 552 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[0].pyobj)),
                (yyval.pyobj), "handle_list", "OO", Py_None, (yyvsp[0].pyobj));
     }
-#line 2188 "beancount/parser/grammar.c"
+#line 2210 "beancount/parser/grammar.c"
     break;
 
   case 59: /* currency_list: currency_list COMMA currency  */
-#line 535 "beancount/parser/grammar.y"
+#line 557 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "handle_list", "OO", (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
     }
-#line 2197 "beancount/parser/grammar.c"
+#line 2219 "beancount/parser/grammar.c"
     break;
 
   case 60: /* pushtag: PUSHTAG TAG eol  */
-#line 542 "beancount/parser/grammar.y"
+#line 564 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj)),
                (yyval.pyobj), "pushtag", "O", (yyvsp[-1].pyobj));
     }
-#line 2206 "beancount/parser/grammar.c"
+#line 2228 "beancount/parser/grammar.c"
     break;
 
   case 61: /* poptag: POPTAG TAG eol  */
-#line 549 "beancount/parser/grammar.y"
+#line 571 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj)),
                (yyval.pyobj), "poptag", "O", (yyvsp[-1].pyobj));
     }
-#line 2215 "beancount/parser/grammar.c"
+#line 2237 "beancount/parser/grammar.c"
     break;
 
   case 62: /* pushmeta: PUSHMETA key_value eol  */
-#line 556 "beancount/parser/grammar.y"
+#line 578 "beancount/parser/grammar.y"
     {
         /* Note: key_value is a tuple, Py_BuildValue() won't wrap it up
          * within a tuple, so expand in the method (it receives two
@@ -2223,312 +2245,312 @@ yyreduce:
         BUILDY(DECREF((yyvsp[-1].pyobj)),
                (yyval.pyobj), "pushmeta", "O", (yyvsp[-1].pyobj));
     }
-#line 2227 "beancount/parser/grammar.c"
+#line 2249 "beancount/parser/grammar.c"
     break;
 
   case 63: /* popmeta: POPMETA KEY COLON eol  */
-#line 566 "beancount/parser/grammar.y"
+#line 588 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-2].pyobj)),
                (yyval.pyobj), "popmeta", "O", (yyvsp[-2].pyobj));
     }
-#line 2236 "beancount/parser/grammar.c"
+#line 2258 "beancount/parser/grammar.c"
     break;
 
   case 64: /* open: DATE OPEN account currency_list opt_booking eol key_value_list  */
-#line 573 "beancount/parser/grammar.y"
+#line 595 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-6].pyobj), (yyvsp[-4].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "open", "OOOOO", (yyvsp[-6].pyobj), (yyvsp[-4].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
     }
-#line 2245 "beancount/parser/grammar.c"
+#line 2267 "beancount/parser/grammar.c"
     break;
 
   case 66: /* opt_booking: %empty  */
-#line 581 "beancount/parser/grammar.y"
+#line 603 "beancount/parser/grammar.y"
     {
         Py_INCREF(Py_None);
         (yyval.pyobj) = Py_None;
     }
-#line 2254 "beancount/parser/grammar.c"
+#line 2276 "beancount/parser/grammar.c"
     break;
 
   case 67: /* close: DATE CLOSE account eol key_value_list  */
-#line 588 "beancount/parser/grammar.y"
+#line 610 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-4].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "close", "OOO", (yyvsp[-4].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
     }
-#line 2263 "beancount/parser/grammar.c"
+#line 2285 "beancount/parser/grammar.c"
     break;
 
   case 68: /* commodity: DATE COMMODITY currency eol key_value_list  */
-#line 595 "beancount/parser/grammar.y"
+#line 617 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-4].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "commodity", "OOO", (yyvsp[-4].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
     }
-#line 2272 "beancount/parser/grammar.c"
+#line 2294 "beancount/parser/grammar.c"
     break;
 
   case 69: /* pad: DATE PAD account account eol key_value_list  */
-#line 602 "beancount/parser/grammar.y"
+#line 624 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-5].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "pad", "OOOO", (yyvsp[-5].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
     }
-#line 2281 "beancount/parser/grammar.c"
+#line 2303 "beancount/parser/grammar.c"
     break;
 
   case 70: /* balance: DATE BALANCE account amount_tolerance eol key_value_list  */
-#line 609 "beancount/parser/grammar.y"
+#line 631 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-5].pyobj), (yyvsp[-3].pyobj), (yyvsp[0].pyobj), (yyvsp[-2].pairobj).pyobj1, (yyvsp[-2].pairobj).pyobj2),
                (yyval.pyobj), "balance", "OOOOO", (yyvsp[-5].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pairobj).pyobj1, (yyvsp[-2].pairobj).pyobj2, (yyvsp[0].pyobj));
     }
-#line 2290 "beancount/parser/grammar.c"
+#line 2312 "beancount/parser/grammar.c"
     break;
 
   case 71: /* amount: number_expr currency  */
-#line 616 "beancount/parser/grammar.y"
+#line 638 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "amount", "OO", (yyvsp[-1].pyobj), (yyvsp[0].pyobj));
     }
-#line 2299 "beancount/parser/grammar.c"
+#line 2321 "beancount/parser/grammar.c"
     break;
 
   case 72: /* amount_tolerance: number_expr currency  */
-#line 623 "beancount/parser/grammar.y"
+#line 645 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pairobj).pyobj1, "amount", "OO", (yyvsp[-1].pyobj), (yyvsp[0].pyobj));
         (yyval.pairobj).pyobj2 = Py_None;
         Py_INCREF(Py_None);
     }
-#line 2310 "beancount/parser/grammar.c"
+#line 2332 "beancount/parser/grammar.c"
     break;
 
   case 73: /* amount_tolerance: number_expr TILDE number_expr currency  */
-#line 630 "beancount/parser/grammar.y"
+#line 652 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-3].pyobj), (yyvsp[0].pyobj)),
                (yyval.pairobj).pyobj1, "amount", "OO", (yyvsp[-3].pyobj), (yyvsp[0].pyobj));
         (yyval.pairobj).pyobj2 = (yyvsp[-1].pyobj);
     }
-#line 2320 "beancount/parser/grammar.c"
+#line 2342 "beancount/parser/grammar.c"
     break;
 
   case 75: /* maybe_number: %empty  */
-#line 639 "beancount/parser/grammar.y"
+#line 661 "beancount/parser/grammar.y"
     {
         Py_INCREF(MISSING_OBJ);
         (yyval.pyobj) = MISSING_OBJ;
     }
-#line 2329 "beancount/parser/grammar.c"
+#line 2351 "beancount/parser/grammar.c"
     break;
 
   case 77: /* maybe_currency: %empty  */
-#line 647 "beancount/parser/grammar.y"
+#line 669 "beancount/parser/grammar.y"
     {
         Py_INCREF(MISSING_OBJ);
         (yyval.pyobj) = MISSING_OBJ;
     }
-#line 2338 "beancount/parser/grammar.c"
+#line 2360 "beancount/parser/grammar.c"
     break;
 
   case 78: /* compound_amount: maybe_number currency  */
-#line 654 "beancount/parser/grammar.y"
+#line 676 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "compound_amount", "OOO", (yyvsp[-1].pyobj), Py_None, (yyvsp[0].pyobj));
     }
-#line 2347 "beancount/parser/grammar.c"
+#line 2369 "beancount/parser/grammar.c"
     break;
 
   case 79: /* compound_amount: number_expr maybe_currency  */
-#line 659 "beancount/parser/grammar.y"
+#line 681 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "compound_amount", "OOO", (yyvsp[-1].pyobj), Py_None, (yyvsp[0].pyobj));
     }
-#line 2356 "beancount/parser/grammar.c"
+#line 2378 "beancount/parser/grammar.c"
     break;
 
   case 80: /* compound_amount: maybe_number HASH maybe_number currency  */
-#line 664 "beancount/parser/grammar.y"
+#line 686 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-3].pyobj), (yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "compound_amount", "OOO", (yyvsp[-3].pyobj), (yyvsp[-1].pyobj), (yyvsp[0].pyobj));
         ;
     }
-#line 2366 "beancount/parser/grammar.c"
+#line 2388 "beancount/parser/grammar.c"
     break;
 
   case 81: /* incomplete_amount: maybe_number maybe_currency  */
-#line 672 "beancount/parser/grammar.y"
+#line 694 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "amount", "OO", (yyvsp[-1].pyobj), (yyvsp[0].pyobj));
     }
-#line 2375 "beancount/parser/grammar.c"
+#line 2397 "beancount/parser/grammar.c"
     break;
 
   case 82: /* cost_spec: LCURL cost_comp_list RCURL  */
-#line 679 "beancount/parser/grammar.y"
+#line 701 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj)),
                (yyval.pyobj), "cost_spec", "OO", (yyvsp[-1].pyobj), Py_False);
     }
-#line 2384 "beancount/parser/grammar.c"
+#line 2406 "beancount/parser/grammar.c"
     break;
 
   case 83: /* cost_spec: LCURLCURL cost_comp_list RCURLCURL  */
-#line 684 "beancount/parser/grammar.y"
+#line 706 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj)),
                (yyval.pyobj), "cost_spec", "OO", (yyvsp[-1].pyobj), Py_True);
     }
-#line 2393 "beancount/parser/grammar.c"
+#line 2415 "beancount/parser/grammar.c"
     break;
 
   case 84: /* cost_spec: %empty  */
-#line 689 "beancount/parser/grammar.y"
+#line 711 "beancount/parser/grammar.y"
     {
         Py_INCREF(Py_None);
         (yyval.pyobj) = Py_None;
     }
-#line 2402 "beancount/parser/grammar.c"
+#line 2424 "beancount/parser/grammar.c"
     break;
 
   case 85: /* cost_comp_list: %empty  */
-#line 696 "beancount/parser/grammar.y"
+#line 718 "beancount/parser/grammar.y"
     {
         /* We indicate that there was a cost if there */
         (yyval.pyobj) = PyList_New(0);
     }
-#line 2411 "beancount/parser/grammar.c"
+#line 2433 "beancount/parser/grammar.c"
     break;
 
   case 86: /* cost_comp_list: cost_comp  */
-#line 701 "beancount/parser/grammar.y"
+#line 723 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[0].pyobj)),
                (yyval.pyobj), "handle_list", "OO", Py_None, (yyvsp[0].pyobj));
     }
-#line 2420 "beancount/parser/grammar.c"
+#line 2442 "beancount/parser/grammar.c"
     break;
 
   case 87: /* cost_comp_list: cost_comp_list COMMA cost_comp  */
-#line 706 "beancount/parser/grammar.y"
+#line 728 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "handle_list", "OO", (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
     }
-#line 2429 "beancount/parser/grammar.c"
+#line 2451 "beancount/parser/grammar.c"
     break;
 
   case 91: /* cost_comp: ASTERISK  */
-#line 716 "beancount/parser/grammar.y"
+#line 738 "beancount/parser/grammar.y"
     {
         BUILDY(,
                (yyval.pyobj), "cost_merge", "O", Py_None);
     }
-#line 2438 "beancount/parser/grammar.c"
+#line 2460 "beancount/parser/grammar.c"
     break;
 
   case 92: /* price: DATE PRICE currency amount eol key_value_list  */
-#line 723 "beancount/parser/grammar.y"
+#line 745 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-5].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "price", "OOOO", (yyvsp[-5].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
     }
-#line 2447 "beancount/parser/grammar.c"
+#line 2469 "beancount/parser/grammar.c"
     break;
 
   case 93: /* event: DATE EVENT STRING STRING eol key_value_list  */
-#line 730 "beancount/parser/grammar.y"
+#line 752 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-5].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "event", "OOOO", (yyvsp[-5].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
     }
-#line 2456 "beancount/parser/grammar.c"
+#line 2478 "beancount/parser/grammar.c"
     break;
 
   case 94: /* query: DATE QUERY STRING STRING eol key_value_list  */
-#line 737 "beancount/parser/grammar.y"
+#line 759 "beancount/parser/grammar.y"
        {
            BUILDY(DECREF((yyvsp[-5].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
                   (yyval.pyobj), "query", "OOOO", (yyvsp[-5].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
        }
-#line 2465 "beancount/parser/grammar.c"
+#line 2487 "beancount/parser/grammar.c"
     break;
 
   case 95: /* note: DATE NOTE account STRING tags_links eol key_value_list  */
-#line 744 "beancount/parser/grammar.y"
+#line 766 "beancount/parser/grammar.y"
     {
       BUILDY(DECREF((yyvsp[-6].pyobj), (yyvsp[-4].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "note", "OOOOO", (yyvsp[-6].pyobj), (yyvsp[-4].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
     }
-#line 2474 "beancount/parser/grammar.c"
+#line 2496 "beancount/parser/grammar.c"
     break;
 
   case 97: /* document: DATE DOCUMENT account filename tags_links eol key_value_list  */
-#line 753 "beancount/parser/grammar.y"
+#line 775 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-6].pyobj), (yyvsp[-4].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "document", "OOOOO", (yyvsp[-6].pyobj), (yyvsp[-4].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
     }
-#line 2483 "beancount/parser/grammar.c"
+#line 2505 "beancount/parser/grammar.c"
     break;
 
   case 98: /* custom_value: STRING  */
-#line 760 "beancount/parser/grammar.y"
+#line 782 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[0].pyobj)),
                (yyval.pyobj), "custom_value", "OO", (yyvsp[0].pyobj), Py_None);
     }
-#line 2492 "beancount/parser/grammar.c"
+#line 2514 "beancount/parser/grammar.c"
     break;
 
   case 99: /* custom_value: DATE  */
-#line 765 "beancount/parser/grammar.y"
+#line 787 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[0].pyobj)),
                (yyval.pyobj), "custom_value", "OO", (yyvsp[0].pyobj), Py_None);
     }
-#line 2501 "beancount/parser/grammar.c"
+#line 2523 "beancount/parser/grammar.c"
     break;
 
   case 100: /* custom_value: BOOL  */
-#line 770 "beancount/parser/grammar.y"
+#line 792 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[0].pyobj)),
                (yyval.pyobj), "custom_value", "OO", (yyvsp[0].pyobj), Py_None);
     }
-#line 2510 "beancount/parser/grammar.c"
+#line 2532 "beancount/parser/grammar.c"
     break;
 
   case 101: /* custom_value: amount  */
-#line 775 "beancount/parser/grammar.y"
+#line 797 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[0].pyobj)),
                (yyval.pyobj), "custom_value", "OO", (yyvsp[0].pyobj), Py_None);
     }
-#line 2519 "beancount/parser/grammar.c"
+#line 2541 "beancount/parser/grammar.c"
     break;
 
   case 102: /* custom_value: number_expr  */
-#line 780 "beancount/parser/grammar.y"
+#line 802 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[0].pyobj)),
                (yyval.pyobj), "custom_value", "OO", (yyvsp[0].pyobj), Py_None);
     }
-#line 2528 "beancount/parser/grammar.c"
+#line 2550 "beancount/parser/grammar.c"
     break;
 
   case 103: /* custom_value: account  */
-#line 785 "beancount/parser/grammar.y"
+#line 807 "beancount/parser/grammar.y"
     {
         /* Obtain beancount.core.account.TYPE */
         PyObject* module = PyImport_ImportModule("beancount.core.account");
@@ -2537,83 +2559,83 @@ yyreduce:
         BUILDY(DECREF((yyvsp[0].pyobj), dtype),
                (yyval.pyobj), "custom_value", "OO", (yyvsp[0].pyobj), dtype);
     }
-#line 2541 "beancount/parser/grammar.c"
+#line 2563 "beancount/parser/grammar.c"
     break;
 
   case 104: /* custom_value_list: %empty  */
-#line 796 "beancount/parser/grammar.y"
+#line 818 "beancount/parser/grammar.y"
     {
         Py_INCREF(Py_None);
         (yyval.pyobj) = Py_None;
     }
-#line 2550 "beancount/parser/grammar.c"
+#line 2572 "beancount/parser/grammar.c"
     break;
 
   case 105: /* custom_value_list: custom_value_list custom_value  */
-#line 801 "beancount/parser/grammar.y"
+#line 823 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "handle_list", "OO", (yyvsp[-1].pyobj), (yyvsp[0].pyobj));
     }
-#line 2559 "beancount/parser/grammar.c"
+#line 2581 "beancount/parser/grammar.c"
     break;
 
   case 106: /* custom: DATE CUSTOM STRING custom_value_list eol key_value_list  */
-#line 808 "beancount/parser/grammar.y"
+#line 830 "beancount/parser/grammar.y"
    {
        BUILDY(DECREF((yyvsp[-5].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj)),
               (yyval.pyobj), "custom", "OOOO", (yyvsp[-5].pyobj), (yyvsp[-3].pyobj), (yyvsp[-2].pyobj), (yyvsp[0].pyobj));
    }
-#line 2568 "beancount/parser/grammar.c"
+#line 2590 "beancount/parser/grammar.c"
     break;
 
   case 119: /* option: OPTION STRING STRING eol  */
-#line 829 "beancount/parser/grammar.y"
+#line 851 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-2].pyobj), (yyvsp[-1].pyobj)),
                (yyval.pyobj), "option", "OO", (yyvsp[-2].pyobj), (yyvsp[-1].pyobj));
     }
-#line 2577 "beancount/parser/grammar.c"
+#line 2599 "beancount/parser/grammar.c"
     break;
 
   case 120: /* include: INCLUDE STRING eol  */
-#line 836 "beancount/parser/grammar.y"
+#line 858 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj)),
                (yyval.pyobj), "include", "O", (yyvsp[-1].pyobj));
     }
-#line 2586 "beancount/parser/grammar.c"
+#line 2608 "beancount/parser/grammar.c"
     break;
 
   case 121: /* plugin: PLUGIN STRING eol  */
-#line 843 "beancount/parser/grammar.y"
+#line 865 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj)),
                (yyval.pyobj), "plugin", "OO", (yyvsp[-1].pyobj), Py_None);
     }
-#line 2595 "beancount/parser/grammar.c"
+#line 2617 "beancount/parser/grammar.c"
     break;
 
   case 122: /* plugin: PLUGIN STRING STRING eol  */
-#line 848 "beancount/parser/grammar.y"
+#line 870 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-2].pyobj), (yyvsp[-1].pyobj)),
                (yyval.pyobj), "plugin", "OO", (yyvsp[-2].pyobj), (yyvsp[-1].pyobj));
     }
-#line 2604 "beancount/parser/grammar.c"
+#line 2626 "beancount/parser/grammar.c"
     break;
 
   case 132: /* declarations: declarations entry  */
-#line 866 "beancount/parser/grammar.y"
+#line 888 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj), (yyvsp[0].pyobj)),
                (yyval.pyobj), "handle_list", "OO", (yyvsp[-1].pyobj), (yyvsp[0].pyobj));
     }
-#line 2613 "beancount/parser/grammar.c"
+#line 2635 "beancount/parser/grammar.c"
     break;
 
   case 133: /* declarations: declarations error  */
-#line 871 "beancount/parser/grammar.y"
+#line 893 "beancount/parser/grammar.y"
     {
         /*
          * Ignore the error and continue reducing ({3d95e55b654e}).
@@ -2631,29 +2653,29 @@ yyreduce:
          */
         (yyval.pyobj) = (yyvsp[-1].pyobj);
     }
-#line 2635 "beancount/parser/grammar.c"
+#line 2657 "beancount/parser/grammar.c"
     break;
 
   case 134: /* declarations: %empty  */
-#line 889 "beancount/parser/grammar.y"
+#line 911 "beancount/parser/grammar.y"
     {
          Py_INCREF(Py_None);
          (yyval.pyobj) = Py_None;
     }
-#line 2644 "beancount/parser/grammar.c"
+#line 2666 "beancount/parser/grammar.c"
     break;
 
   case 135: /* file: declarations $end  */
-#line 897 "beancount/parser/grammar.y"
+#line 919 "beancount/parser/grammar.y"
     {
         BUILDY(DECREF((yyvsp[-1].pyobj)),
                (yyval.pyobj), "store_result", "O", (yyvsp[-1].pyobj));
     }
-#line 2653 "beancount/parser/grammar.c"
+#line 2675 "beancount/parser/grammar.c"
     break;
 
 
-#line 2657 "beancount/parser/grammar.c"
+#line 2679 "beancount/parser/grammar.c"
 
       default: break;
     }
@@ -2882,7 +2904,7 @@ yyreturnlab:
   return yyresult;
 }
 
-#line 905 "beancount/parser/grammar.y"
+#line 927 "beancount/parser/grammar.y"
 
 
 /* Get a printable version of a token name. */

@@ -856,6 +856,11 @@ fn convert_directives(
   let mut active_meta: BTreeMap<String, Vec<core::KeyValue>> = BTreeMap::new();
 
   for directive in directives {
+    if let Err(err) = core::validate_directive_number_exprs(&directive) {
+      errors.push(build_parser_error(py, err, filename)?);
+      continue;
+    }
+
     match directive {
       Directive::PushMeta(pm) => {
         let kv = core::KeyValue {

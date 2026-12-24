@@ -357,8 +357,18 @@ fn parse_content_to_unit(filename: &str, content: &str) -> ParsedUnit {
     }
   };
 
-  let (includes, filtered, options, plugins) = partition_directives(normalized);
+  let mut number_errors = Vec::new();
+  let mut valid_directives = Vec::with_capacity(normalized.len());
+  for directive in normalized {
+    match crate::validate_directive_number_exprs(&directive) {
+      Ok(()) => valid_directives.push(directive),
+      Err(err) => number_errors.push(err),
+    }
+  }
+
+  let (includes, filtered, options, plugins) = partition_directives(valid_directives);
   let (cleaned, mut errors) = apply_push_tags_and_meta(filtered);
+  number_errors.append(&mut errors);
 
   ParsedUnit {
     filename: filename.to_string(),
@@ -366,11 +376,7 @@ fn parse_content_to_unit(filename: &str, content: &str) -> ParsedUnit {
     directives: cleaned,
     options,
     plugins,
-    errors: {
-      let mut all = Vec::new();
-      all.append(&mut errors);
-      all
-    },
+    errors: number_errors,
   }
 }
 
