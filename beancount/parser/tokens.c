@@ -6,20 +6,35 @@
 #include <assert.h>
 
 
+/* Validate a decimal number string with optional 3-digit thousands grouping
+ * commas (e.g. "1,234.56") and copy the normalized string (with commas
+ * stripped) into `buffer`. Returns the output length, or a negative errno
+ * (-EINVAL for invalid grouping, -ENOMEM if `buffer` is too small). */
 ssize_t validate_decimal_number(const char* str, char* buffer, size_t len) {
+    /* `digits` counts digits since the start of the string, the last comma,
+     * or the decimal point. `comma` and `dot` track whether we have already
+     * seen at least one ',' or '.'. */
     size_t n, digits = 0;
     bool comma = false;
     bool dot = false;
     char* dst;
 
+    /* Need room for at least the terminating NUL byte. */
     if (len == 0) {
         return -ENOMEM;
     }
 
     for (n = 0, dst = buffer; str[n] != '\0'; n++) {
         if (str[n] == ',') {
-            if (n == 0 || (n > 2 && digits != 3) || dot)
+            /* Reject commas that:
+             * - have no preceding digits (e.g. ",000" or "1,,000"),
+             * - follow more than 3 leading digits (e.g. "1234,567"),
+             * - do not follow a full 3-digit group after a previous comma
+             *   (e.g. "1,23,456"), or
+             * - appear after the decimal point (e.g. "1.0,0"). */
+            if (digits == 0 || digits > 3 || (comma && digits != 3) || dot)
                 return -EINVAL;
+            /* Do not copy the comma into the normalized output buffer. */
             comma = true;
             digits = 0;
             continue;
@@ -31,6 +46,8 @@ ssize_t validate_decimal_number(const char* str, char* buffer, size_t len) {
         }
 
         if (str[n] == '.') {
+            /* Reject a leading dot (".5") or a dot that closes a partial
+             * thousands group (e.g. "1,00.00" or "1,.00"). */
             if (n == 0 || (comma && digits != 3))
                 return -EINVAL;
             *dst++ = str[n];
@@ -38,11 +55,14 @@ ssize_t validate_decimal_number(const char* str, char* buffer, size_t len) {
             digits = 0;
         }
 
+        /* Ensure space remains for the terminating NUL byte after the loop. */
         if (dst == buffer + len) {
             return -ENOMEM;
         }
     }
 
+    /* If we saw any comma and no decimal point, the final group must have
+     * exactly 3 digits (rejects e.g. "10,00" and "10,"). */
     if (comma && !dot && digits != 3) {
         return -EINVAL;
     }

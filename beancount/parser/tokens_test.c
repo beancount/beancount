@@ -64,6 +64,40 @@ void test_validate_decimal_number()
     r = validate_decimal_number(s, buffer, sizeof(buffer));
     assert(r == -EINVAL);
 
+    s = "1,,000";
+    r = validate_decimal_number(s, buffer, sizeof(buffer));
+    assert(r == -EINVAL);
+
+    s = "12,,000";
+    r = validate_decimal_number(s, buffer, sizeof(buffer));
+    assert(r == -EINVAL);
+
+    s = "1,000,,000";
+    r = validate_decimal_number(s, buffer, sizeof(buffer));
+    assert(r == -EINVAL);
+
+    s = ",000";
+    r = validate_decimal_number(s, buffer, sizeof(buffer));
+    assert(r == -EINVAL);
+
+    s = "1234,567";
+    r = validate_decimal_number(s, buffer, sizeof(buffer));
+    assert(r == -EINVAL);
+
+    s = "1,23,45,67,890.00";
+    r = validate_decimal_number(s, buffer, sizeof(buffer));
+    assert(r == -EINVAL);
+
+    s = "12,345";
+    r = validate_decimal_number(s, buffer, sizeof(buffer));
+    assert(r == 5);
+    assert(strcmp(buffer, "12345") == 0);
+
+    s = "123,456.78";
+    r = validate_decimal_number(s, buffer, sizeof(buffer));
+    assert(r == 9);
+    assert(strcmp(buffer, "123456.78") == 0);
+
     s = "1,000.00";
     r = validate_decimal_number(s, buffer, 8);
     assert(r == 7);

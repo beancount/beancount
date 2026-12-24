@@ -2,7 +2,11 @@ __copyright__ = "Copyright (C) 2014-2025  Martin Blais"
 __license__ = "GNU GPLv2"
 
 import collections
+import contextlib
 import io
+import os
+import stat
+import tempfile
 
 import click
 import regex
@@ -10,6 +14,8 @@ import regex
 from beancount.core import account
 from beancount.core import amount
 from beancount.parser.version import VERSION
+
+POSTING_ACCOUNT_RE = rf"(?:[*!&#?%A-Z][ \t]+)?{account.ACCOUNT_RE}"
 
 NUMBER_RE = r"[-+]?\s*[\d,]+(?:\.\d*)?"
 PARENTHESIZED_BINARY_OP_RE = rf"\({NUMBER_RE}\s*[-+*/]\s*{NUMBER_RE}\)"
@@ -38,12 +44,14 @@ def align_beancount(contents, prefix_width=None, num_width=None, currency_column
     # of the stripped prefix and the number.
     match_pairs = []
     in_multiline_string = False
-    for line in contents.splitlines():
+    protected_lines = set()
+    for index, line in enumerate(contents.splitlines()):
         if in_multiline_string:
+            protected_lines.add(index)
             match_pairs.append((line, None, None))
         else:
             match = regex.match(
-                rf'(^\d[^";]*?|\s+{account.ACCOUNT_RE})\s+'
+                rf'(^\d[^";]*?|\s+{POSTING_ACCOUNT_RE})\s+'
                 rf"({PARENTHESIZED_BINARY_OP_RE}|{NUMBER_RE})\s+"
                 rf"((?:{amount.CURRENCY_RE})\b.*)",
                 line,
@@ -59,7 +67,7 @@ def align_beancount(contents, prefix_width=None, num_width=None, currency_column
 
     # Normalize whitespace before lines that have some indent and an account
     # name.
-    norm_match_pairs = normalize_indent_whitespace(match_pairs)
+    norm_match_pairs = normalize_indent_whitespace(match_pairs, protected_lines)
 
     if currency_column:
         output = io.StringIO()
@@ -102,7 +110,17 @@ def align_beancount(contents, prefix_width=None, num_width=None, currency_column
         if number is None:
             output.write(prefix)
         else:
-            output.write(line_format.format(prefix.rstrip(), number, rest))
+            prefix = prefix.rstrip()
+            if len(number) > max_num_width:
+                # A number wider than the number column would push its currency
+                # to the right. Take the extra width from the gap before it
+                # instead, keeping at least two spaces, so currencies stay aligned.
+                gap = max(
+                    2, max_prefix_width + 2 + max_num_width - len(prefix) - len(number)
+                )
+                output.write(f"{prefix}{' ' * gap}{number} {rest}")
+            else:
+                output.write(line_format.format(prefix, number, rest))
         output.write("\n")
     formatted_contents = output.getvalue()
 
@@ -137,41 +155,75 @@ def compute_most_frequent(iterable):
     return counts[-1][1]
 
 
-def normalize_indent_whitespace(match_pairs):
+def normalize_indent_whitespace(match_pairs, protected_lines=()):
     """Normalize whitespace before lines that have some indent and an account name.
 
     Args:
       match_pairs: A list of (prefix, number, rest) tuples.
+      protected_lines: Indices of lines inside multiline strings, whose
+        indentation must not be changed or used to infer posting indentation.
     Returns:
       Another list of (prefix, number, rest) tuples, where prefix may have been
       adjusted with a different whitespace prefix.
     """
     # Compute most frequent account name prefix.
-    match_posting = regex.compile(r"([ \t]+)({}.*)".format(account.ACCOUNT_RE)).match
+    match_posting = regex.compile(r"([ \t]+)({}.*)".format(POSTING_ACCOUNT_RE)).match
     width = compute_most_frequent(
         len(match.group(1))
-        for match in (match_posting(prefix) for prefix, _, _ in match_pairs)
+        for match in (
+            match_posting(prefix)
+            for index, (prefix, _, _) in enumerate(match_pairs)
+            if index not in protected_lines
+        )
         if match is not None
     )
     norm_format = " " * (width or 0) + "{}"
 
     # Make the necessary adjustments.
     adjusted_pairs = []
-    for tup in match_pairs:
+    for index, tup in enumerate(match_pairs):
         prefix, number, rest = tup
-        match = match_posting(prefix)
+        match = None if index in protected_lines else match_posting(prefix)
         if match is not None:
             tup = (norm_format.format(match.group(2)), number, rest)
         adjusted_pairs.append(tup)
     return adjusted_pairs
 
 
+def write_file(filename, contents):
+    """Replace existing regular files only after writing and closing succeed."""
+    if filename == "-" or not os.path.isfile(filename):
+        with click.open_file(filename, mode="w", encoding="utf-8") as output:
+            output.write(contents)
+        return
+
+    filename = os.path.realpath(filename)
+    file_stat = os.stat(filename)
+
+    # Check write permission without truncating the destination.
+    descriptor = os.open(filename, os.O_WRONLY)
+    os.close(descriptor)
+    output = tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=os.path.dirname(filename), delete=False
+    )
+    try:
+        with output:
+            output.write(contents)
+        os.chmod(output.name, stat.S_IMODE(file_stat.st_mode))
+        os.replace(output.name, filename)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(output.name)
+
+
 @click.command()
-@click.argument("filenames", nargs=-1, type=click.File("r", encoding="utf-8"))
+@click.argument(
+    "filenames", nargs=-1, type=click.Path(exists=True, dir_okay=False, allow_dash=True)
+)
 @click.option(
     "--output",
     "-o",
-    type=click.File("w", encoding="utf-8"),
+    type=click.Path(dir_okay=False, allow_dash=True, readable=False),
     default="-",
     help="Output file.",
 )
@@ -193,21 +245,23 @@ def main(filenames, output, prefix_width, num_width, currency_column, in_place):
     be overridden with the --prefix-width and --num-width options
     respectively.
 
+    Existing regular files are replaced atomically. Symlinks are followed, but other
+    hard links keep the previous contents. Permission bits are preserved;
+    other file metadata may change.
+
     Note: this tool does not parse the Beancount ledger. It simply
     uses regular expressions and text manipulations to do its work.
 
     """
     if len(filenames) == 1 and not in_place:
-        contents = filenames[0].read()
+        with click.open_file(filenames[0], encoding="utf-8") as file:
+            contents = file.read()
 
         formatted_contents = align_beancount(
             contents, prefix_width, num_width, currency_column
         )
 
-        # Click opens files for writing in lazy mode. This prevents
-        # truncating the input file until it has been processed and
-        # validated, avoid data loss in case of errors.
-        output.write(formatted_contents)
+        write_file(output, formatted_contents)
     elif len(filenames) > 1 and not in_place and output:
         ctx = click.get_current_context()
         click.echo(ctx.command.get_usage(ctx), err=True)
@@ -221,16 +275,15 @@ def main(filenames, output, prefix_width, num_width, currency_column, in_place):
         )
         ctx.exit(2)
     elif len(filenames) >= 1 and in_place:
-        for file in filenames:
-            filename = file.name
-            contents = file.read()
+        if "-" in filenames:
+            raise click.UsageError("Cannot format standard input in place.")
+        for filename in filenames:
+            with click.open_file(filename, encoding="utf-8") as file:
+                contents = file.read()
             formatted_contents = align_beancount(
                 contents, prefix_width, num_width, currency_column
             )
-            file.close()
-
-            file = open(filename, mode="w", encoding="utf-8")
-            file.write(formatted_contents)
+            write_file(filename, formatted_contents)
     elif not filenames:
         ctx = click.get_current_context()
         click.echo(ctx.command.get_usage(ctx), err=True)
