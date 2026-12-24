@@ -15,6 +15,7 @@ from beancount.core import data
 from beancount.core.amount import Amount
 from beancount.ops.balance import BalanceError
 from beancount.parser import cmptest
+from beancount.parser import grammar
 from beancount.parser import parser
 from beancount.parser import printer
 from beancount.utils import test_utils
@@ -444,6 +445,37 @@ class TestEntryPrinter(cmptest.TestCase):
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0].payee, entry.payee)
         self.assertEqual(entries[0].narration, narration)
+
+    def test_print_parse_round_trip_escaped_directive_strings(self):
+        special = 'Line 1\nLine 2 "quoted"\t\\slash\r\f\b'
+        directives = [
+            data.Note(
+                META, date(2014, 6, 8), "Assets:Cash", special, frozenset(), frozenset()
+            ),
+            data.Document(
+                META,
+                date(2014, 6, 8),
+                "Assets:Cash",
+                os.path.join(tempfile.gettempdir(), 'a"b\\c\nd\te.pdf'),
+                frozenset(),
+                frozenset(),
+            ),
+            data.Event(META, date(2014, 6, 8), special, special),
+            data.Query(META, date(2014, 6, 8), special, special),
+            data.Custom(
+                META,
+                date(2014, 6, 8),
+                special,
+                [grammar.ValueType(special, str)],
+            ),
+        ]
+        for directive in directives:
+            with self.subTest(directive=type(directive).__name__):
+                printed = printer.format_entry(directive)
+                entries, errors, __ = parser.parse_string(printed)
+                self.assertFalse(errors, printed)
+                self.assertEqual(len(entries), 1)
+                self.assertEqual(entries[0]._replace(meta=META), directive)
 
 
 def characterize_spaces(text):

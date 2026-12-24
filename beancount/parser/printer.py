@@ -354,13 +354,21 @@ class EntryPrinter:
             oss.write("^{}".format(link))
 
     def Note(self, entry, oss):
-        oss.write('{e.date} note {e.account} "{e.comment}"'.format(e=entry))
+        oss.write(
+            '{e.date} note {e.account} "{comment}"'.format(
+                e=entry, comment=misc_utils.escape_string(entry.comment)
+            )
+        )
         self.__write_tags_and_links(oss, entry.tags, entry.links)
         oss.write("\n")
         self.write_metadata(entry.meta, oss)
 
     def Document(self, entry, oss):
-        oss.write('{e.date} document {e.account} "{e.filename}"'.format(e=entry))
+        oss.write(
+            '{e.date} document {e.account} "{filename}"'.format(
+                e=entry, filename=misc_utils.escape_string(entry.filename)
+            )
+        )
         self.__write_tags_and_links(oss, entry.tags, entry.links)
         oss.write("\n")
         self.write_metadata(entry.meta, oss)
@@ -399,11 +407,23 @@ class EntryPrinter:
         self.write_metadata(entry.meta, oss)
 
     def Event(self, entry, oss):
-        oss.write('{e.date} event "{e.type}" "{e.description}"\n'.format(e=entry))
+        oss.write(
+            '{e.date} event "{event_type}" "{description}"\n'.format(
+                e=entry,
+                event_type=misc_utils.escape_string(entry.type),
+                description=misc_utils.escape_string(entry.description),
+            )
+        )
         self.write_metadata(entry.meta, oss)
 
     def Query(self, entry, oss):
-        oss.write('{e.date} query "{e.name}" "{e.query_string}"\n'.format(e=entry))
+        oss.write(
+            '{e.date} query "{name}" "{query_string}"\n'.format(
+                e=entry,
+                name=misc_utils.escape_string(entry.name),
+                query_string=misc_utils.escape_string(entry.query_string),
+            )
+        )
         self.write_metadata(entry.meta, oss)
 
     def Custom(self, entry, oss):
@@ -412,7 +432,7 @@ class EntryPrinter:
             if dtype is account.TYPE:
                 value = "{}".format(value)
             elif isinstance(value, str):
-                value = '"{}"'.format(value)
+                value = '"{}"'.format(misc_utils.escape_string(value))
             elif isinstance(value, Decimal):
                 value = str(value)
             elif isinstance(value, datetime.date):
@@ -423,7 +443,11 @@ class EntryPrinter:
                 value = value.to_string()
             custom_values.append(value)
         oss.write(
-            '{e.date} custom "{e.type}" {}\n'.format(" ".join(custom_values), e=entry)
+            '{e.date} custom "{custom_type}" {}\n'.format(
+                " ".join(custom_values),
+                e=entry,
+                custom_type=misc_utils.escape_string(entry.type),
+            )
         )
         self.write_metadata(entry.meta, oss)
 
