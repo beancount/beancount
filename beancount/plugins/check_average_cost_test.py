@@ -62,6 +62,27 @@ class TestMatchAverageCost(unittest.TestCase):
             entries, errors, _ = loader.load_string(textwrap.dedent(setup + string))
             self.assertEqual(1, len(errors))
 
+    def test_reducing_posting_without_cost(self):
+        # A "NONE" booking account may also hold cash; reducing it (no cost)
+        # must not crash the plugin.
+        entries, errors, _ = loader.load_string(
+            textwrap.dedent("""
+          plugin "beancount.plugins.check_average_cost"
+
+          2018-01-01 open Assets:US:Brokerage          "NONE"
+          2018-01-01 open Equity:Opening-Balances
+
+          2018-05-01 * "Deposit"
+            Assets:US:Brokerage         1000.00 USD
+            Equity:Opening-Balances
+
+          2018-05-02 * "Withdraw"
+            Assets:US:Brokerage         -100.00 USD
+            Equity:Opening-Balances
+        """)
+        )
+        self.assertEqual([], errors)
+
 
 if __name__ == "__main__":
     unittest.main()

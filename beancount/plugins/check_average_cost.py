@@ -74,7 +74,8 @@ def validate_average_cost(entries, options_map, config_str=None):
                             posting.cost.currency if posting.cost else None,
                         )
                     ]
-                    if posting.units.number < ZERO:
+                    # Only reducing postings held at cost have a basis to check.
+                    if posting.units.number < ZERO and posting.cost is not None:
                         average = balance.average().get_only_position()
                         if average is not None:
                             number = average.cost.number
