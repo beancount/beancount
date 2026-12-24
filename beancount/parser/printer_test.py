@@ -420,6 +420,31 @@ class TestEntryPrinter(cmptest.TestCase):
         printer.EntryPrinter().write_metadata(meta, oss)
         self.assertEqual('  something: "a\\"\\\\c"\n', oss.getvalue())
 
+    def test_print_parse_round_trip_escaped_strings(self):
+        # Strings containing characters that are special in quoted strings
+        # (as commonly found in imported bank data) must be escaped when
+        # printed, so that the output parses back to the original entry.
+        narration = 'First line\nSecond "quoted" line\twith a tab and a \\ slash'
+        entry = data.Transaction(
+            META,
+            date(2014, 6, 8),
+            "*",
+            "Payee\nwith newline",
+            narration,
+            frozenset(),
+            frozenset(),
+            [],
+        )
+        oss = io.StringIO()
+        printer.print_entry(entry, file=oss)
+        printed = oss.getvalue()
+        self.assertNotIn("\nSecond", printed)
+        entries, errors, __ = parser.parse_string(printed)
+        self.assertFalse(errors)
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].payee, entry.payee)
+        self.assertEqual(entries[0].narration, narration)
+
 
 def characterize_spaces(text):
     """Classify each line to a particular type.
