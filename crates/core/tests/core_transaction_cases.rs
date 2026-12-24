@@ -43,7 +43,7 @@ fn transaction_directive_with_postings() {
   assert_eq!(price1.currency.as_deref(), Some("EUR"));
   assert!(matches!(
     p1.key_values[0].value,
-    Some(KeyValueValue::UnquotedString(ref s)) if s == "123"
+    Some(KeyValueValue::Number(NumberExpr::Literal(ref s))) if s == "123"
   ));
 
   let p2 = &txn.postings[1];

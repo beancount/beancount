@@ -7,6 +7,8 @@ use crate::Error;
 use crate::ast;
 use crate::utils::{looks_like_currency, looks_like_date, split_tags_links_group};
 
+use super::number::number_expr_parser;
+
 pub(super) fn ws0_parser<'src>() -> impl Parser<'src, &'src str, (), Error<'src>> {
   choice((just(' '), just('\t'))).repeated().ignored()
 }
@@ -199,12 +201,18 @@ pub(super) fn key_value_parser<'src>()
 
   let date_value = bare_string_parser().filter(|value| looks_like_date(value.content));
 
+  let number_value = number_expr_parser().map_with(|expr, e| {
+    let span = ast::Span::from_simple_span(e.span());
+    ast::WithSpan::new(span, ast::KeyValueValue::Number(expr))
+  });
+
   let value = choice((
     quoted_string_parser().map(|value| value.map(ast::KeyValueValue::String)),
     bool_value.map(|value| {
       value.map(|raw| ast::KeyValueValue::Bool(raw.eq_ignore_ascii_case("true")))
     }),
     date_value.map(|value| value.map(ast::KeyValueValue::Date)),
+    number_value,
     bare_string_parser().map(|value| value.map(ast::KeyValueValue::UnquotedString)),
   ));
 

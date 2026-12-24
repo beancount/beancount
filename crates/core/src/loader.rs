@@ -360,7 +360,7 @@ fn parse_content_to_unit(filename: &str, content: &str) -> ParsedUnit {
   let mut number_errors = Vec::new();
   let mut valid_directives = Vec::with_capacity(normalized.len());
   for directive in normalized {
-    match crate::validate_directive_number_exprs(&directive) {
+    match crate::validate_directive_number_exprs_with_source(&directive, Some(content)) {
       Ok(()) => valid_directives.push(directive),
       Err(err) => number_errors.push(err),
     }

@@ -7,6 +7,7 @@ use super::common::{
   bare_string_parser, inline_comment_parser, keyword_span_parser, quoted_string_parser,
   ws0_parser, ws1_parser,
 };
+use super::number::number_expr_parser;
 
 pub(super) fn pushmeta_directive_parser<'src>()
 -> impl Parser<'src, &'src str, ast::Directive<'src>, Error<'src>> {
@@ -27,12 +28,18 @@ pub(super) fn pushmeta_directive_parser<'src>()
 
   let date_value = bare_string_parser().filter(|value| looks_like_date(value.content));
 
+  let number_value = number_expr_parser().map_with(|expr, e| {
+    let span = ast::Span::from_simple_span(e.span());
+    ast::WithSpan::new(span, ast::KeyValueValue::Number(expr))
+  });
+
   let pushmeta_value = choice((
     quoted_string_parser().map(|value| value.map(ast::KeyValueValue::String)),
     bool_value.map(|value| {
       value.map(|raw| ast::KeyValueValue::Bool(raw.eq_ignore_ascii_case("true")))
     }),
     date_value.map(|value| value.map(ast::KeyValueValue::Date)),
+    number_value,
     bare_string_parser().map(|value| value.map(ast::KeyValueValue::UnquotedString)),
   ))
   .or_not();

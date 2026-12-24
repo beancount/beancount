@@ -1,6 +1,6 @@
 #[path = "ast_common.rs"]
 mod common;
-use beancount_parser::ast::{Directive, KeyValueValue, MetadataItem};
+use beancount_parser::ast::{Directive, KeyValueValue, MetadataItem, NumberExpr};
 use common::{expect_ast_at, parse_ast};
 
 #[test]
@@ -38,10 +38,10 @@ fn collects_key_values_on_note_and_document() {
     panic!("expected key value, got {:?}", note.key_values[1]);
   };
   assert_eq!(line1.content.key.content, "num");
-  assert_eq!(
+  assert!(matches!(
     line1.content.value.as_ref().map(|v| &v.content),
-    Some(&KeyValueValue::UnquotedString("42"))
-  );
+    Some(KeyValueValue::Number(NumberExpr::Literal(literal))) if literal.content == "42"
+  ));
 
   let doc = expect_ast_at(&directives, 1, |d| match d {
     Directive::Document(d) => Some(d),

@@ -1,6 +1,6 @@
 #[path = "core_common.rs"]
 mod common;
-use beancount_core::{KeyValue, KeyValueValue, Note, PopMeta, PushMeta};
+use beancount_core::{KeyValue, KeyValueValue, Note, NumberExpr, PopMeta, PushMeta};
 use common::{lines, parse_as};
 use jiff::civil::date;
 
@@ -47,7 +47,7 @@ fn pushmeta_directive_with_whitespace() {
     span: pm.span,
     // Parser should normalize key/value into fields while trimming outer whitespace.
     key: "custom-key".into(),
-    value: Some(KeyValueValue::UnquotedString("42".into())),
+    value: Some(KeyValueValue::Number(NumberExpr::Literal("42".into()))),
   };
 
   assert_eq!(pm, expected);

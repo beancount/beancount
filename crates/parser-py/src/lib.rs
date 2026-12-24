@@ -470,7 +470,8 @@ fn load_recursive_and_book(
     }
   }
 
-  let (entries_vec, _tag_errors) = convert_directives(py, booked, top_filename, &dcontext)?;
+  let (entries_vec, _tag_errors) =
+    convert_directives(py, booked, top_filename, &dcontext, None)?;
   let entries = PyList::new(py, entries_vec)?.unbind().into();
   let errors: Py<PyAny> = PyList::new(py, all_errors)?.unbind().into();
   Ok((entries, errors, options_map))
@@ -847,6 +848,7 @@ fn convert_directives(
   directives: Vec<Directive>,
   filename: &str,
   dcontext: &Bound<'_, PyAny>,
+  source: Option<&str>,
 ) -> PyResult<PyEntriesAndErrors> {
   use std::collections::BTreeSet;
 
@@ -856,7 +858,8 @@ fn convert_directives(
   let mut active_meta: BTreeMap<String, Vec<core::KeyValue>> = BTreeMap::new();
 
   for directive in directives {
-    if let Err(err) = core::validate_directive_number_exprs(&directive) {
+    if let Err(err) = core::validate_directive_number_exprs_with_source(&directive, source)
+    {
       errors.push(build_parser_error(py, err, filename)?);
       continue;
     }
@@ -1104,6 +1107,7 @@ fn meta_extra<'py>(
     return Ok(None);
   }
 
+  let cache = cache(py)?;
   let kv = PyDict::new(py);
   for item in key_values {
     match &item.value {
@@ -1114,6 +1118,9 @@ fn meta_extra<'py>(
         | core::KeyValueValue::Raw(s) => kv.set_item(item.key.as_str(), s.as_str())?,
         core::KeyValueValue::Date(s) => kv.set_item(item.key.as_str(), py_date(py, s)?)?,
         core::KeyValueValue::Bool(b) => kv.set_item(item.key.as_str(), *b)?,
+        core::KeyValueValue::Number(number) => {
+          kv.set_item(item.key.as_str(), py_decimal(py, cache, number)?)?
+        }
       },
     }
   }
@@ -1664,7 +1671,8 @@ fn parse_source(
   let dcontext = options_map
     .get_item("dcontext")?
     .ok_or_else(|| PyValueError::new_err("dcontext option missing from defaults"))?;
-  let (entries_vec, tag_errors) = convert_directives(py, filtered, filename, &dcontext)?;
+  let (entries_vec, tag_errors) =
+    convert_directives(py, filtered, filename, &dcontext, Some(content))?;
   let entries = PyList::new(py, entries_vec)?.unbind().into();
   let mut all_errors = option_errors;
   all_errors.extend(tag_errors);

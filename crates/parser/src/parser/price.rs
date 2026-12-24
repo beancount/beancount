@@ -7,13 +7,13 @@ use super::common::{
   date_parser, key_value_block_parser, keyword_span_parser, not_eol_parser,
   spanned_token_parser, ws0_parser, ws1_parser,
 };
-use super::number::number_literal_parser;
+use super::number::number_expr_parser;
 
 pub(super) fn price_directive_parser<'src>()
 -> impl Parser<'src, &'src str, ast::Directive<'src>, Error<'src>> {
   let date = date_parser();
 
-  let amount = number_literal_parser()
+  let amount = number_expr_parser()
     .then(ws1_parser().ignore_then(spanned_token_parser()).or_not())
     .map_with(|(number, currency), e| {
       let span: SimpleSpan = e.span();
@@ -21,7 +21,7 @@ pub(super) fn price_directive_parser<'src>()
       let raw: &str = e.slice();
       ast::Amount {
         raw: ast::WithSpan::new(raw_span, raw.trim()),
-        number: ast::NumberExpr::Literal(number),
+        number,
         currency,
       }
     });

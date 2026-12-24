@@ -466,6 +466,9 @@ fn parse_key_value_value(
       ast::KeyValueValue::Date(raw) => Ok(KeyValueValue::Date(raw.to_string())),
       ast::KeyValueValue::Bool(val) => Ok(KeyValueValue::Bool(val)),
       ast::KeyValueValue::Raw(raw) => Ok(KeyValueValue::Raw(raw.to_string())),
+      ast::KeyValueValue::Number(number) => {
+        Ok(KeyValueValue::Number(NumberExpr::from(number)))
+      }
     })
     .transpose()
 }
@@ -543,6 +546,7 @@ pub enum KeyValueValue {
   Date(String),
   Bool(bool),
   Raw(String),
+  Number(NumberExpr),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -609,7 +613,7 @@ impl std::error::Error for NumberEvalError {}
 
 fn normalize_decimal_literal(raw: &str) -> Result<String, NumberEvalError> {
   let invalid = || NumberEvalError {
-    message: format!("Invalid number format: '{}'", raw),
+    message: format!("ValueError: Invalid number format: '{}'", raw),
   };
 
   let compact: String = raw.chars().filter(|c| *c != ' ' && *c != '_').collect();
@@ -693,18 +697,21 @@ pub fn number_expr_to_decimal(num: &NumberExpr) -> Result<Decimal, NumberEvalErr
           if rhs.is_zero() {
             if lhs.is_zero() {
               return Err(NumberEvalError {
-                message: "InvalidOperation: division 0 / 0".to_string(),
+                message: "decimal.InvalidOperation: [<class 'decimal.InvalidOperation'>]"
+                  .to_string(),
               });
             }
             return Err(NumberEvalError {
-              message: "DivisionByZero: division by zero".to_string(),
+              message: "decimal.DivisionByZero: [<class 'decimal.DivisionByZero'>]"
+                .to_string(),
             });
           }
           lhs.checked_div(rhs)
         }
       }
       .ok_or_else(|| NumberEvalError {
-        message: "InvalidOperation: decimal arithmetic overflow".to_string(),
+        message: "decimal.InvalidOperation: [<class 'decimal.InvalidOperation'>]"
+          .to_string(),
       })
     }
   }
@@ -714,7 +721,28 @@ fn number_error(meta: &ast::Meta, err: NumberEvalError) -> ParseError {
   ParseError {
     line: meta.line,
     column: meta.column,
-    message: err.message,
+    message: format!("{} ({}:{})", err.message, meta.filename, meta.line),
+  }
+}
+
+fn source_position(source: &str, offset: usize) -> (usize, usize) {
+  let prefix = source.get(..offset.min(source.len())).unwrap_or(source);
+  let line = prefix.bytes().filter(|b| *b == b'\n').count() + 1;
+  let line_start = prefix.rfind('\n').map(|idx| idx + 1).unwrap_or(0);
+  let column = prefix.len() - line_start + 1;
+  (line, column)
+}
+
+fn key_value_meta(meta: &ast::Meta, span: ast::Span, source: Option<&str>) -> ast::Meta {
+  if let Some(source) = source {
+    let (line, column) = source_position(source, span.start);
+    ast::Meta {
+      filename: Arc::clone(&meta.filename),
+      line,
+      column,
+    }
+  } else {
+    meta.clone()
   }
 }
 
@@ -731,7 +759,24 @@ fn validate_number_expr(expr: &NumberExpr, meta: &ast::Meta) -> Result<(), Parse
   }
 }
 
-fn validate_posting_number_exprs(posting: &Posting) -> Result<(), ParseError> {
+fn validate_key_values_number_exprs(
+  key_values: &[KeyValue],
+  meta: &ast::Meta,
+  source: Option<&str>,
+) -> Result<(), ParseError> {
+  for key_value in key_values {
+    if let Some(KeyValueValue::Number(number)) = &key_value.value {
+      let kv_meta = key_value_meta(meta, key_value.span, source);
+      validate_number_expr(number, &kv_meta)?;
+    }
+  }
+  Ok(())
+}
+
+fn validate_posting_number_exprs(
+  posting: &Posting,
+  source: Option<&str>,
+) -> Result<(), ParseError> {
   if let Some(amount) = &posting.amount {
     validate_number_expr(&amount.number, &posting.meta)?;
   }
@@ -751,25 +796,60 @@ fn validate_posting_number_exprs(posting: &Posting) -> Result<(), ParseError> {
   if let Some(price) = &posting.price_annotation {
     validate_number_expr(&price.number, &posting.meta)?;
   }
+  validate_key_values_number_exprs(&posting.key_values, &posting.meta, source)?;
   Ok(())
 }
 
 pub fn validate_directive_number_exprs(directive: &Directive) -> Result<(), ParseError> {
+  validate_directive_number_exprs_with_source(directive, None)
+}
+
+pub fn validate_directive_number_exprs_with_source(
+  directive: &Directive,
+  source: Option<&str>,
+) -> Result<(), ParseError> {
   match directive {
+    Directive::Open(open) => {
+      validate_key_values_number_exprs(&open.key_values, &open.meta, source)?;
+    }
+    Directive::Close(close) => {
+      validate_key_values_number_exprs(&close.key_values, &close.meta, source)?;
+    }
     Directive::Balance(balance) => {
       validate_number_expr(&balance.amount.number, &balance.meta)?;
       if let Some(tolerance) = balance.tolerance.as_deref() {
         validate_decimal_literal(tolerance)
           .map_err(|err| number_error(&balance.meta, err))?;
       }
+      validate_key_values_number_exprs(&balance.key_values, &balance.meta, source)?;
+    }
+    Directive::Pad(pad) => {
+      validate_key_values_number_exprs(&pad.key_values, &pad.meta, source)?;
+    }
+    Directive::Transaction(transaction) => {
+      validate_key_values_number_exprs(&transaction.key_values, &transaction.meta, source)?;
+      for posting in &transaction.postings {
+        validate_posting_number_exprs(posting, source)?;
+      }
+    }
+    Directive::Commodity(commodity) => {
+      validate_key_values_number_exprs(&commodity.key_values, &commodity.meta, source)?;
     }
     Directive::Price(price) => {
       validate_number_expr(&price.amount.number, &price.meta)?;
+      validate_key_values_number_exprs(&price.key_values, &price.meta, source)?;
     }
-    Directive::Transaction(transaction) => {
-      for posting in &transaction.postings {
-        validate_posting_number_exprs(posting)?;
-      }
+    Directive::Event(event) => {
+      validate_key_values_number_exprs(&event.key_values, &event.meta, source)?;
+    }
+    Directive::Query(query) => {
+      validate_key_values_number_exprs(&query.key_values, &query.meta, source)?;
+    }
+    Directive::Note(note) => {
+      validate_key_values_number_exprs(&note.key_values, &note.meta, source)?;
+    }
+    Directive::Document(document) => {
+      validate_key_values_number_exprs(&document.key_values, &document.meta, source)?;
     }
     Directive::Custom(custom) => {
       for value in &custom.values {
@@ -782,6 +862,12 @@ pub fn validate_directive_number_exprs(directive: &Directive) -> Result<(), Pars
           }
           _ => {}
         }
+      }
+      validate_key_values_number_exprs(&custom.key_values, &custom.meta, source)?;
+    }
+    Directive::PushMeta(push_meta) => {
+      if let Some(KeyValueValue::Number(number)) = &push_meta.value {
+        validate_number_expr(number, &push_meta.meta)?;
       }
     }
     _ => {}
