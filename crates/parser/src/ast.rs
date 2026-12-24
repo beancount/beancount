@@ -225,30 +225,7 @@ pub enum KeyValueValue<'a> {
   Date(&'a str),
   Bool(bool),
   Raw(&'a str),
-  Number(NumberExpr<'a>),
-}
-
-fn number_expr_to_string(expr: &NumberExpr<'_>) -> String {
-  match expr {
-    NumberExpr::Missing { .. } => String::new(),
-    NumberExpr::Literal(literal) => literal.content.to_string(),
-    NumberExpr::Binary {
-      left, op, right, ..
-    } => {
-      let op_str = match op.content {
-        BinaryOp::Add => "+",
-        BinaryOp::Sub => "-",
-        BinaryOp::Mul => "*",
-        BinaryOp::Div => "/",
-      };
-      format!(
-        "{} {} {}",
-        number_expr_to_string(left),
-        op_str,
-        number_expr_to_string(right)
-      )
-    }
-  }
+  Number { raw: &'a str, expr: NumberExpr<'a> },
 }
 
 impl<'a> KeyValueValue<'a> {
@@ -259,7 +236,7 @@ impl<'a> KeyValueValue<'a> {
       | KeyValueValue::Raw(s) => std::borrow::Cow::Borrowed(*s),
       KeyValueValue::Date(s) => std::borrow::Cow::Borrowed(*s),
       KeyValueValue::Bool(val) => std::borrow::Cow::Owned(val.to_string()),
-      KeyValueValue::Number(expr) => std::borrow::Cow::Owned(number_expr_to_string(expr)),
+      KeyValueValue::Number { raw, .. } => std::borrow::Cow::Borrowed(*raw),
     }
   }
 }

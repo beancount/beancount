@@ -104,3 +104,4 @@ When updating function signatures in `crates/parser-py/`, you **must** update th
 3. The parser must maintain API compatibility with the original C parser
 4. Python data structures in `beancount/core/data.py` must remain compatible with Rust `beancount_core::Directive`
 5. Type stub files must be kept in sync with the actual Rust/Python bindings
+6. AST nodes used for formatting or source round-tripping must preserve the original source text (`&str` slice / raw field); never reconstruct source text from the AST structure (for example `NumberExpr` does not retain parentheses or unary-minus form, so rebuilding it can change semantics). Node `as_str()` should return the stored raw slice.

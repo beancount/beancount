@@ -466,8 +466,8 @@ fn parse_key_value_value(
       ast::KeyValueValue::Date(raw) => Ok(KeyValueValue::Date(raw.to_string())),
       ast::KeyValueValue::Bool(val) => Ok(KeyValueValue::Bool(val)),
       ast::KeyValueValue::Raw(raw) => Ok(KeyValueValue::Raw(raw.to_string())),
-      ast::KeyValueValue::Number(number) => {
-        Ok(KeyValueValue::Number(NumberExpr::from(number)))
+      ast::KeyValueValue::Number { expr, .. } => {
+        Ok(KeyValueValue::Number(NumberExpr::from(expr)))
       }
     })
     .transpose()

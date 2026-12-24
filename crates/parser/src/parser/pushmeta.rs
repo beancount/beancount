@@ -30,7 +30,8 @@ pub(super) fn pushmeta_directive_parser<'src>()
 
   let number_value = number_expr_parser().map_with(|expr, e| {
     let span = ast::Span::from_simple_span(e.span());
-    ast::WithSpan::new(span, ast::KeyValueValue::Number(expr))
+    let raw: &str = e.slice();
+    ast::WithSpan::new(span, ast::KeyValueValue::Number { raw, expr })
   });
 
   let pushmeta_value = choice((

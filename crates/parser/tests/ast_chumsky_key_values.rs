@@ -40,7 +40,7 @@ fn collects_key_values_on_note_and_document() {
   assert_eq!(line1.content.key.content, "num");
   assert!(matches!(
     line1.content.value.as_ref().map(|v| &v.content),
-    Some(KeyValueValue::Number(NumberExpr::Literal(literal))) if literal.content == "42"
+    Some(KeyValueValue::Number { expr: NumberExpr::Literal(literal), .. }) if literal.content == "42"
   ));
 
   let doc = expect_ast_at(&directives, 1, |d| match d {

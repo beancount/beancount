@@ -40,7 +40,7 @@ fn collects_key_values_on_note_and_document() {
   assert_eq!(line1.content.key.content, "num");
   assert!(matches!(
     line1.content.value.as_ref().map(|v| &v.content),
-    Some(KeyValueValue::Number(NumberExpr::Literal(literal))) if literal.content == "42"
+    Some(KeyValueValue::Number { expr: NumberExpr::Literal(literal), .. }) if literal.content == "42"
   ));
 
   let doc = expect_ast_at(&directives, 1, |d| match d {
@@ -77,6 +77,32 @@ fn parses_unquoted_string_value() {
     line.content.value.as_ref().map(|v| &v.content),
     Some(&KeyValueValue::UnquotedString("value"))
   );
+}
+
+#[test]
+fn number_value_preserves_raw_source() {
+  let input = [
+    "pushmeta a: -(1-2)",
+    "pushmeta b: (1+2)*3",
+    "pushmeta c: 1+2",
+    "",
+  ]
+  .join("\n");
+
+  let directives = parse_ast(&input, "meta.bean");
+  assert_eq!(directives.len(), 3);
+  let raw_values: Vec<String> = directives
+    .iter()
+    .map(|directive| match directive {
+      Directive::PushMeta(pm) => pm
+        .value
+        .as_ref()
+        .map(|value| value.content.as_str().into_owned())
+        .unwrap_or_default(),
+      other => panic!("expected pushmeta, got {other:?}"),
+    })
+    .collect();
+  assert_eq!(raw_values, vec!["-(1-2)", "(1+2)*3", "1+2"]);
 }
 
 #[test]
