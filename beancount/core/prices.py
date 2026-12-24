@@ -99,6 +99,7 @@ def build_price_map(entries):
 
     # Find pairs of inversed units, and swallow the conversion with the smaller
     # number of rates into the other one.
+    removed_zero_rates = collections.defaultdict(list)
     for base, quote in inversed_units:
         bq_prices = price_map[(base, quote)]
         qb_prices = price_map[(quote, base)]
@@ -109,8 +110,29 @@ def build_price_map(entries):
         insert_list = price_map[(quote, base)]
         del price_map[remove]
 
-        inverted_list = [(date, ONE / rate) for (date, rate) in remove_list if rate != ZERO]
+        # A date may carry several prices in one direction; as in the
+        # deduplication below, only the last is effective for that date.
+        # Reduce the swallowed list to its effective rates before
+        # converting it, so a superseded rate leaves no converted point
+        # behind in the other direction.
+        effective_list = list(
+            misc_utils.sorted_uniquify(remove_list, lambda x: x[0], last=True)
+        )
+        inverted_list = [
+            (date, ONE / rate) for (date, rate) in effective_list if rate != ZERO
+        ]
         insert_list.extend(inverted_list)
+
+        # A zero rate has no reciprocal and cannot be converted, but it is
+        # still a stated price: the commodity was worth nothing on that
+        # date. Dropping it would silently resurrect an earlier non-zero
+        # price for that date, so hold the effective zero rates aside and
+        # restore them into their stated direction below. (A zero
+        # superseded by a later price on the same date is not the
+        # effective price for that date and is not held.)
+        removed_zero_rates[remove].extend(
+            (date, rate) for (date, rate) in effective_list if rate == ZERO
+        )
 
     # Unzip and sort each of the entries and eliminate duplicates on the date.
     sorted_price_map = PriceMap(
@@ -130,6 +152,26 @@ def build_price_map(entries):
         sorted_price_map[(quote, base)] = [
             (date, ONE / price) for date, price in price_list if price != ZERO
         ]
+
+    # Restore the zero rates held aside above into their stated direction,
+    # whose series now holds the generated inverted rates of the surviving
+    # direction. A stated price is authoritative for its date, so the
+    # restored points are merged in after the generated ones and the
+    # deduplication keeps the last point of each date: a restored zero
+    # wins a same-date collision against a generated point. No reciprocal
+    # of a zero is created; a restored zero lives only in its stated
+    # direction, and the other direction has no point at that date
+    # derived from it.
+    for base_quote, zero_list in removed_zero_rates.items():
+        if not zero_list:
+            continue
+        series = sorted_price_map.get(base_quote)
+        if series is None:
+            continue
+        merged = list(series) + zero_list
+        sorted_price_map[base_quote] = list(
+            misc_utils.sorted_uniquify(merged, lambda x: x[0], last=True)
+        )
 
     sorted_price_map.forward_pairs = forward_pairs
     return sorted_price_map
