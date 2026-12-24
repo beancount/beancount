@@ -139,6 +139,22 @@ class TestLoader(unittest.TestCase):
             self.assertTrue(isinstance(errors, list))
             self.assertTrue(isinstance(options_map, dict))
 
+    def test_load_string_utf8(self):
+        """Explicit UTF-8 must preserve the same event text as the default."""
+        text = '2025-01-01 event "location" "Montréal 東京"\n'
+        for encoding in (None, "utf-8", "UTF8"):
+            for source in (text, text.encode("utf-8")):
+                with self.subTest(encoding=encoding, source_type=type(source)):
+                    entries, errors, _ = loader.load_string(source, encoding=encoding)
+                    self.assertFalse(errors)
+                    self.assertEqual(1, len(entries))
+                    self.assertEqual("Montréal 東京", entries[0].description)
+
+    def test_load_string_invalid_utf8(self):
+        """Explicit decoding must reject malformed bytes before parsing."""
+        with self.assertRaises(UnicodeDecodeError):
+            loader.load_string(b'2025-01-01 event "location" "\xff"\n', encoding="utf-8")
+
     def test_load_nonexist(self):
         entries, errors, options_map = loader.load_file("/some/bullshit/filename.beancount")
         self.assertEqual([], entries)
