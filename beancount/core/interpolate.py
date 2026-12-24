@@ -158,18 +158,32 @@ def infer_tolerances(postings, options_map, use_cost=None, mode="max"):
     # transaction.
     default_tolerances = options_map["inferred_tolerance_default"]
     seen_currencies = set()
+    has_missing = False
     for posting in postings:
-        if posting.units not in {None, MISSING}:
+        if posting.units in {None, MISSING}:
+            has_missing = True
+        elif posting.units.currency is MISSING:
+            has_missing = True
+        else:
             seen_currencies.add(posting.units.currency)
         if posting.cost:
-            seen_currencies.add(posting.cost.currency)
+            if posting.cost.currency in {None, MISSING}:
+                has_missing = True
+            else:
+                seen_currencies.add(posting.cost.currency)
         if posting.price:
-            seen_currencies.add(posting.price.currency)
-    tolerances = {
-        currency: tol
-        for currency, tol in default_tolerances.items()
-        if currency == "*" or currency in seen_currencies
-    }
+            if posting.price.currency in {None, MISSING}:
+                has_missing = True
+            else:
+                seen_currencies.add(posting.price.currency)
+    if has_missing:
+        tolerances = default_tolerances.copy()
+    else:
+        tolerances = {
+            currency: tol
+            for currency, tol in default_tolerances.items()
+            if currency == "*" or currency in seen_currencies
+        }
 
     cost_tolerances = collections.defaultdict(D)
     for posting in postings:
