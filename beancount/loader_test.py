@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from beancount import loader
+from beancount.core import data
 from beancount.parser import parser
 from beancount.utils import test_utils
 
@@ -341,6 +342,42 @@ class TestLoadIncludes(unittest.TestCase):
             ],
             list(map(path.basename, options_map["include"])),
         )
+
+    def test_booking_follows_include_order(self):
+        # A sale on line 1 of the second file must not precede its purchase.
+        with test_utils.tempdir() as tmp:
+            test_utils.create_temporary_files(
+                tmp,
+                {
+                    "main.beancount": """
+                        2015-01-01 open Assets:Shares
+                        2015-01-01 open Assets:Cash
+                        include "purchases.beancount"
+                        include "disposals.beancount"
+                    """,
+                    "purchases.beancount": """
+                        2015-09-01 * "Earlier lot"
+                          Assets:Shares  1 HOOL {2.00 USD}
+                          Assets:Cash   -2.00 USD
+                        2015-10-01 * "Buy"
+                          Assets:Shares  1 HOOL {1.00 USD}
+                          Assets:Cash   -1.00 USD
+                    """,
+                    "disposals.beancount": """\
+                        2015-10-01 * "Sell"
+                          Assets:Shares  -1 HOOL {1.00 USD}
+                          Assets:Cash     1.00 USD
+                    """,
+                },
+            )
+            entries, errors, _ = loader.load_file(path.join(tmp, "main.beancount"))
+
+        self.assertFalse(errors)
+        txns = list(data.filter_txns(entries))
+        self.assertEqual([txn.narration for txn in txns], ["Earlier lot", "Buy", "Sell"])
+        self.assertEqual(txns[-1].meta["lineno"], 1)
+        postings = [data.TxnPosting(txn, txn.postings[0]) for txn in txns]
+        self.assertEqual(sorted(reversed(postings), key=data.posting_sortkey), postings)
 
     def test_load_file_with_duplicate_includes(self):
         with test_utils.tempdir() as tmp:
