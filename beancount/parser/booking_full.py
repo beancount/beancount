@@ -636,25 +636,25 @@ def book_reductions(entry, group_postings, balances, methods):
                 # Match the positions.
                 cost_number = compute_cost_number(costspec, units)
                 matches = []
-                for position in balance:
+                for pos in balance:
                     # Skip inventory contents of a different currency.
-                    if units.currency and position.units.currency != units.currency:
+                    if units.currency and pos.units.currency != units.currency:
                         continue
                     # Skip balance positions not held at cost.
-                    if position.cost is None:
+                    if pos.cost is None:
                         continue
-                    if cost_number is not None and position.cost.number != cost_number:
+                    if cost_number is not None and pos.cost.number != cost_number:
                         continue
                     if (
                         isinstance(costspec.currency, str)
-                        and position.cost.currency != costspec.currency
+                        and pos.cost.currency != costspec.currency
                     ):
                         continue
-                    if costspec.date and position.cost.date != costspec.date:
+                    if costspec.date and pos.cost.date != costspec.date:
                         continue
-                    if costspec.label and position.cost.label != costspec.label:
+                    if costspec.label and pos.cost.label != costspec.label:
                         continue
-                    matches.append(position)
+                    matches.append(pos)
 
                 # Check for ambiguous matches.
                 if len(matches) == 0:

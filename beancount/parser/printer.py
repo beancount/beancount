@@ -241,24 +241,24 @@ class EntryPrinter:
             else False
         )
         if non_trivial_balance:
-            for posting, account, position, weight in zip(
+            for posting, account_str, position_str, weight in zip(
                 entry.postings, strs_account, strs_position, strs_weight
             ):
                 oss.write(
-                    f"{self.prefix}{account:{width_account}}  "
-                    f"{position:{width_position}}  "
+                    f"{self.prefix}{account_str:{width_account}}  "
+                    f"{position_str:{width_position}}  "
                     f"; {weight:{max(1, width_weight)}}".rstrip()
                     + "\n"
                 )
                 if posting.meta:
                     self.write_metadata(posting.meta, oss, "    ")
         else:
-            for posting, account, position in zip(
+            for posting, account_str, position_str in zip(
                 entry.postings, strs_account, strs_position
             ):
                 oss.write(
-                    f"{self.prefix}{account:{width_account}}  "
-                    f"{position:{max(1, width_position)}}".rstrip()
+                    f"{self.prefix}{account_str:{width_account}}  "
+                    f"{position_str:{max(1, width_position)}}".rstrip()
                     + "\n"
                 )
                 if posting.meta:
