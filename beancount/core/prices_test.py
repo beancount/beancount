@@ -317,5 +317,144 @@ class TestPriceMap(unittest.TestCase):
         )
 
 
+class TestDuplicateDateZeroPrices(unittest.TestCase):
+    # A date may carry more than one price in the same direction; only the
+    # last of them is effective (see test_build_price_map). These tests
+    # cover the interaction of that rule with zero prices and with the
+    # conversion of the minority direction: a zero has no reciprocal, so
+    # an effective zero cannot be converted, and a superseded price must
+    # not leave a converted point behind in the other direction.
+
+    JAN1 = datetime.date(2026, 1, 1)
+
+    @loader.load_doc()
+    def test_superseded_zero_does_not_override_effective_price(self, entries, _, __):
+        """
+        2026-01-01 price TOK 0 USD
+        2026-01-01 price TOK 5 USD
+        2026-01-02 price USD 0.1 TOK
+        2026-01-03 price USD 0.1 TOK
+        2026-01-04 price USD 0.1 TOK
+        """
+        price_map = prices.build_price_map(entries)
+        date, rate = prices.get_price(price_map, ("TOK", "USD"), self.JAN1)
+        self.assertEqual(self.JAN1, date)
+        self.assertEqual(D("5"), rate)
+
+    @loader.load_doc()
+    def test_effective_zero_preserved_and_no_phantom_reciprocal(self, entries, _, __):
+        """
+        2026-01-01 price TOK 5 USD
+        2026-01-01 price TOK 0 USD
+        2026-01-02 price USD 0.1 TOK
+        2026-01-03 price USD 0.1 TOK
+        2026-01-04 price USD 0.1 TOK
+        """
+        price_map = prices.build_price_map(entries)
+        date, rate = prices.get_price(price_map, ("TOK", "USD"), self.JAN1)
+        self.assertEqual(self.JAN1, date)
+        self.assertEqual(D("0"), rate)
+        jan1_inverse = [r for d, r in price_map[("USD", "TOK")] if d == self.JAN1]
+        self.assertEqual([], jan1_inverse)
+
+    @loader.load_doc()
+    def test_superseded_zero_reverse_direction(self, entries, _, __):
+        """
+        2026-01-01 price USD 0 TOK
+        2026-01-01 price USD 0.2 TOK
+        2026-01-02 price TOK 10 USD
+        2026-01-03 price TOK 10 USD
+        2026-01-04 price TOK 10 USD
+        """
+        price_map = prices.build_price_map(entries)
+        date, rate = prices.get_price(price_map, ("USD", "TOK"), self.JAN1)
+        self.assertEqual(self.JAN1, date)
+        self.assertEqual(D("0.2"), rate)
+        date, rate = prices.get_price(price_map, ("TOK", "USD"), self.JAN1)
+        self.assertEqual(self.JAN1, date)
+        self.assertEqual(D("5"), rate)
+
+    @loader.load_doc()
+    def test_effective_zero_reverse_direction(self, entries, _, __):
+        """
+        2026-01-01 price USD 0.2 TOK
+        2026-01-01 price USD 0 TOK
+        2026-01-02 price TOK 10 USD
+        2026-01-03 price TOK 10 USD
+        2026-01-04 price TOK 10 USD
+        """
+        price_map = prices.build_price_map(entries)
+        date, rate = prices.get_price(price_map, ("USD", "TOK"), self.JAN1)
+        self.assertEqual(self.JAN1, date)
+        self.assertEqual(D("0"), rate)
+        jan1_direct = [r for d, r in price_map[("TOK", "USD")] if d == self.JAN1]
+        self.assertEqual([], jan1_direct)
+
+    @loader.load_doc()
+    def test_triple_duplicate_effective_zero(self, entries, _, __):
+        """
+        2026-01-01 price TOK 0 USD
+        2026-01-01 price TOK 5 USD
+        2026-01-01 price TOK 0 USD
+        2026-01-02 price USD 0.1 TOK
+        2026-01-03 price USD 0.1 TOK
+        2026-01-04 price USD 0.1 TOK
+        2026-01-05 price USD 0.1 TOK
+        """
+        price_map = prices.build_price_map(entries)
+        date, rate = prices.get_price(price_map, ("TOK", "USD"), self.JAN1)
+        self.assertEqual(self.JAN1, date)
+        self.assertEqual(D("0"), rate)
+        jan1_inverse = [r for d, r in price_map[("USD", "TOK")] if d == self.JAN1]
+        self.assertEqual([], jan1_inverse)
+
+    @loader.load_doc()
+    def test_triple_duplicate_effective_nonzero(self, entries, _, __):
+        """
+        2026-01-01 price TOK 5 USD
+        2026-01-01 price TOK 0 USD
+        2026-01-01 price TOK 10 USD
+        2026-01-02 price USD 0.1 TOK
+        2026-01-03 price USD 0.1 TOK
+        2026-01-04 price USD 0.1 TOK
+        2026-01-05 price USD 0.1 TOK
+        """
+        price_map = prices.build_price_map(entries)
+        date, rate = prices.get_price(price_map, ("TOK", "USD"), self.JAN1)
+        self.assertEqual(self.JAN1, date)
+        self.assertEqual(D("10"), rate)
+
+    @loader.load_doc()
+    def test_duplicate_no_flip_controls(self, entries, _, __):
+        """
+        2026-01-01 price TOK 0 USD
+        2026-01-01 price TOK 5 USD
+        2026-01-02 price TOK 10 USD
+        """
+        price_map = prices.build_price_map(entries)
+        date, rate = prices.get_price(price_map, ("TOK", "USD"), self.JAN1)
+        self.assertEqual(self.JAN1, date)
+        self.assertEqual(D("5"), rate)
+
+    @loader.load_doc()
+    def test_effective_zero_then_direct_recovery(self, entries, _, __):
+        """
+        2026-01-01 price TOK 5 USD
+        2026-01-01 price TOK 0 USD
+        2026-01-02 price USD 0.1 TOK
+        2026-01-03 price USD 0.1 TOK
+        2026-01-04 price USD 0.1 TOK
+        2026-01-05 price TOK 2 USD
+        2026-01-06 price USD 0.1 TOK
+        """
+        price_map = prices.build_price_map(entries)
+        date, rate = prices.get_price(price_map, ("TOK", "USD"), self.JAN1)
+        self.assertEqual(self.JAN1, date)
+        self.assertEqual(D("0"), rate)
+        date, rate = prices.get_price(price_map, ("TOK", "USD"), datetime.date(2026, 1, 5))
+        self.assertEqual(datetime.date(2026, 1, 5), date)
+        self.assertEqual(D("2"), rate)
+
+
 if __name__ == "__main__":
     unittest.main()
