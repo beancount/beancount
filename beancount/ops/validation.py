@@ -14,6 +14,7 @@ __license__ = "GNU GPLv2"
 from os import path
 from typing import NamedTuple
 
+from beancount.core import convert
 from beancount.core import data
 from beancount.core import getters
 from beancount.core import interpolate
@@ -23,6 +24,7 @@ from beancount.core.data import Document
 from beancount.core.data import Note
 from beancount.core.data import Open
 from beancount.core.data import Transaction
+from beancount.core.number import ZERO
 from beancount.utils import misc_utils
 
 
@@ -375,6 +377,7 @@ def validate_check_transaction_balances(entries, options_map):
             residual = interpolate.compute_residual(entry.postings)
             tolerances = interpolate.infer_tolerances(entry.postings, options_map)
             if not residual.is_small(tolerances):
+                errors.extend(_negative_inferred_price_errors(entry, residual, tolerances))
                 errors.append(
                     ValidationError(
                         entry.meta,
@@ -384,6 +387,34 @@ def validate_check_transaction_balances(entries, options_map):
                 )
 
     return errors
+
+
+def _negative_inferred_price_errors(entry, residual, tolerances):
+    for posting in entry.postings:
+        price = posting.price
+        if (
+            price is None
+            or posting.cost is not None
+            or not posting.meta
+            or posting.meta.get(interpolate.NEGATIVE_REQUIRED_PRICE_META) != price
+            or posting.units.number == ZERO
+        ):
+            continue
+
+        balance = residual.get_currency_units(price.currency).number
+        if abs(balance) <= tolerances.get(price.currency, ZERO):
+            continue
+
+        # Plugins can change the other postings, so derive the required price from the final balance.
+        required_price = (
+            convert.get_weight(posting).number - balance
+        ) / posting.units.number
+        if required_price < ZERO:
+            yield ValidationError(
+                posting.meta,
+                f"Cannot infer price: required price {required_price} {price.currency} is negative",
+                entry,
+            )
 
 
 # A list of reasonably fast validations to always run by default.

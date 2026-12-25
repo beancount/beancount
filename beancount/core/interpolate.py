@@ -238,6 +238,9 @@ AUTOMATIC_META = "__automatic__"
 # Meta-data field appended to postings inserted to absorb rounding error.
 AUTOMATIC_RESIDUAL = "__residual__"
 
+# Records the inferred price used when the signed calculation required a negative price.
+NEGATIVE_REQUIRED_PRICE_META = "__negative_required_price__"
+
 # Meta-data field added for the tolerances inferred for this entry.
 AUTOMATIC_TOLERANCES = "__tolerances__"
 
