@@ -1689,6 +1689,21 @@ class TestArithmetic(unittest.TestCase):
         self.assertIn("DivisionByZero", errors[0].message)
         self.assertEqual(["Assets:Before", "Assets:After"], [e.account for e in entries])
 
+    def test_build_grammar_error__preserves_ledger_source_with_traceback(self):
+        builder = grammar.Builder()
+        try:
+            raise ZeroDivisionError("boom")
+        except ZeroDivisionError as exc:
+            builder.build_grammar_error(
+                "arithmetic.beancount", 42, exc, type(exc), exc.__traceback__
+            )
+        self.assertEqual(1, len(builder.errors))
+        error = builder.errors[0]
+        self.assertIsInstance(error, grammar.ParserSyntaxError)
+        self.assertEqual({"filename": "arithmetic.beancount", "lineno": 42}, error.source)
+        self.assertIn("ZeroDivisionError: boom", error.message)
+        self.assertIn("grammar_test.py:", error.message)
+
     @parser.parse_doc()
     def test_number_expr__add(self, entries, errors, _):
         """

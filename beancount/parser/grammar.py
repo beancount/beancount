@@ -267,8 +267,10 @@ class Builder(lexer.LexBuilder):
             strings = traceback.format_exception_only(exc_type, exc_value)
             tblist = traceback.extract_tb(exc_traceback)
             if tblist:
-                filename, lineno, _, __ = tblist[0]
-            message = "{} ({}:{})".format(strings[0], filename, lineno)
+                tb_filename, tb_lineno, _, __ = tblist[0]
+            else:
+                tb_filename, tb_lineno = filename, lineno
+            message = "{} ({}:{})".format(strings[0], tb_filename, tb_lineno)
         else:
             message = str(exc_value)
         meta = new_metadata(filename, lineno)
