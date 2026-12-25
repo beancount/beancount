@@ -502,6 +502,29 @@ def characterize_spaces(text):
     return lines
 
 
+class TestPrinterDecimals(cmptest.TestCase):
+    def test_small_decimals_round_trip(self):
+        entries, errors, _ = parser.parse_string(
+            textwrap.dedent("""
+              2020-01-01 open Assets:A
+                positive: 0.0000001
+                negative: -0.00000025
+                zero: 0.0000000
+              2020-01-02 custom "budget" 0.0000001
+            """)
+        )
+        self.assertFalse(errors)
+
+        string = "".join(map(printer.format_entry, entries))
+        parsed, errors, _ = parser.parse_string(string)
+
+        self.assertFalse(errors)
+        for name in "positive", "negative", "zero":
+            self.assertIsInstance(parsed[0].meta[name], Decimal)
+            self.assertEqual(entries[0].meta[name], parsed[0].meta[name])
+        self.assertEqual(entries[1].values, parsed[1].values)
+
+
 class TestPrinterSpacing(unittest.TestCase):
     maxDiff = 8192
 
