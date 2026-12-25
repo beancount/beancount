@@ -526,6 +526,12 @@ def _parse_recursive(
     if options_map is None:
         options_map = options.OPTIONS_DEFAULTS.copy()
 
+    if other_options_map:
+        # Each parser result already preserves line order for ties. Record the
+        # combined order before booking and plugins re-sort across sources.
+        for position, entry in enumerate(entries, 1):
+            entry.meta[data.SOURCE_ORDER] = position
+
     # Save the set of parsed filenames in options_map.
     options_map["include"] = sorted(filenames_seen)
 

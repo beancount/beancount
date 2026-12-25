@@ -87,8 +87,8 @@ class Booking(enum.Enum):
 #     numbers, amounts and currencies. There are two special attributes which
 #     are always present on all directives: 'filename' and 'lineno'.
 #   date: A datetime.date instance; all directives have an associated date. Note:
-#     Beancount does not consider time, only dates. The line where the directive
-#     shows up in the file is used as a secondary sort key beyond the date.
+#     Beancount does not consider time, only dates. See entry_sortkey() for
+#     the ordering of directives on the same day.
 
 
 class Open(NamedTuple):
@@ -706,18 +706,26 @@ def get_entry(posting_or_entry: Directive | TxnPosting) -> Directive:
 SORT_ORDER = {Open: -2, Balance: -1, Document: 1, Close: 2}
 
 
+# The loader records a common source order when combining multiple files.
+SOURCE_ORDER = "__source_order__"
+
+
 def entry_sortkey(entry: Directive) -> tuple[datetime.date, int, int]:
-    """Sort-key for entries. We sort by date, except that checks
-    should be placed in front of every list of entries of that same day,
-    in order to balance linearly.
+    """Sort by date, directive priority and position in the input.
+
+    Use the line number within a single file. For entries from several files,
+    the loader supplies a position that also accounts for include order.
 
     Args:
       entry: An entry instance.
     Returns:
-      A tuple of (date, integer, integer), that forms the sort key for the
-      entry.
+      A tuple of (date, directive priority, source position).
     """
-    return (entry.date, SORT_ORDER.get(type(entry), 0), entry.meta["lineno"])
+    return (
+        entry.date,
+        SORT_ORDER.get(type(entry), 0),
+        entry.meta.get(SOURCE_ORDER, entry.meta["lineno"]),
+    )
 
 
 def sorted(entries: Sequence[Directive]) -> Directives:
@@ -732,9 +740,7 @@ def sorted(entries: Sequence[Directive]) -> Directives:
 
 
 def posting_sortkey(entry: Directive | TxnPosting) -> tuple[datetime.date, int, int]:
-    """Sort-key for entries or TxnPosting instances. We sort by date, except
-    that checks should be placed in front of every list of entries of that same
-    day, in order to balance linearly.
+    """Sort entries and postings by the sort key of the parent directive.
 
     Args:
       entry: A TxnPosting or entry instance.
@@ -743,9 +749,7 @@ def posting_sortkey(entry: Directive | TxnPosting) -> tuple[datetime.date, int, 
       TxnPosting or entry.
     """
     assert isinstance(entry, (TxnPosting,) + ALL_DIRECTIVES)
-    if isinstance(entry, TxnPosting):
-        entry = entry.txn
-    return (entry.date, SORT_ORDER.get(type(entry), 0), entry.meta["lineno"])
+    return entry_sortkey(get_entry(entry))
 
 
 # TODO(blais): Rename 'txns' to 'transactions' for clarity.
