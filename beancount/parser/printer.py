@@ -161,7 +161,10 @@ class EntryPrinter:
                 value_str = None
                 if isinstance(value, str):
                     value_str = '"{}"'.format(misc_utils.escape_string(value))
-                elif isinstance(value, (Decimal, datetime.date, amount.Amount, enum.Enum)):
+                elif isinstance(value, Decimal):
+                    # Avoid exponent notation, which parses back as an amount.
+                    value_str = format(value, "f")
+                elif isinstance(value, (datetime.date, amount.Amount, enum.Enum)):
                     value_str = str(value)
                 elif isinstance(value, bool):
                     value_str = "TRUE" if value else "FALSE"
@@ -434,7 +437,7 @@ class EntryPrinter:
             elif isinstance(value, str):
                 value = '"{}"'.format(misc_utils.escape_string(value))
             elif isinstance(value, Decimal):
-                value = str(value)
+                value = format(value, "f")
             elif isinstance(value, datetime.date):
                 value = value.isoformat()
             elif isinstance(value, bool):
