@@ -5,6 +5,7 @@ from __future__ import annotations
 __copyright__ = "Copyright (C) 2013-2022, 2024-2026  Martin Blais"
 __license__ = "GNU GPLv2"
 
+import codecs
 import copy
 import functools
 import glob
@@ -362,7 +363,8 @@ def load_string(
       extra_validations: A list of extra validation functions to run after loading
         this list of entries.
       dedent: A boolean, if set, remove the whitespace in front of the lines.
-      encoding: A string or None, the encoding to decode the input string with.
+      encoding: The encoding for byte input and included files. Explicit UTF-8
+        preserves Unicode text just as the default does.
     Returns:
       A triple of (entries, errors, option_map) where "entries" is a date-sorted
       list of entries from the string, "errors" a list of error objects
@@ -468,11 +470,17 @@ def _parse_recursive(
 
                 cwd = path.dirname(filename)
             else:
-                # Encode the contents if necessary.
                 if encoding:
                     if isinstance(source, bytes):
                         source = source.decode(encoding)
-                    source = source.encode("ascii", "replace")  # type: ignore[assignment]
+                    # Let the parser encode UTF-8 text. Keep the legacy ASCII
+                    # fallback for other encodings, even unknown names on str.
+                    try:
+                        is_utf8 = codecs.lookup(encoding).name == "utf-8"
+                    except (LookupError, ValueError):
+                        is_utf8 = False
+                    if not is_utf8:
+                        source = source.encode("ascii", "replace")  # type: ignore[assignment]
 
                 # Parse a string buffer from memory.
                 with misc_utils.log_time(
