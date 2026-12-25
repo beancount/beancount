@@ -3519,6 +3519,38 @@ class TestInterpolationRounding(cmptest.TestCase):
         self.assertEqual(D("-7.8"), txn.postings[2].units.number)
         self.assertEqual(D("0.05"), txn.meta["__tolerances__"]["EUR"])
 
+    @loader.load_doc()
+    def test_interpolation_exceeds_context_precision(self, entries, errors, _):
+        """
+        2020-04-28 open Assets:Test
+        2020-04-28 open Expenses:Test
+
+        2022-10-20 * "Test"
+          Assets:Test -23.71666666666666666666666667 CAD
+          Assets:Test -94.86666666666666666666666668 CAD
+          Expenses:Test
+        """
+        self.assertFalse(errors)
+        txn = [e for e in entries if isinstance(e, data.Transaction)][0]
+        self.assertEqual(D("118.5833333333333333333333334"), txn.postings[2].units.number)
+
+    @loader.load_doc()
+    def test_precise_interpolation_exceeds_context_precision(self, entries, errors, _):
+        """
+        option "use_precise_interpolation" "TRUE"
+
+        2020-04-28 open Assets:Test
+        2020-04-28 open Expenses:Test
+
+        2022-10-20 * "Test"
+          Expenses:Test 1000.00 CAD
+          Expenses:Test 0.3333333333333333333333333333 CAD
+          Assets:Test
+        """
+        self.assertFalse(errors)
+        txn = [e for e in entries if isinstance(e, data.Transaction)][0]
+        self.assertEqual(D("-1000.333333333333333333333333"), txn.postings[2].units.number)
+
 
 if __name__ == "__main__":
     unittest.main()
