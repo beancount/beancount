@@ -266,6 +266,34 @@ class TestContext(cmptest.TestCase, test_utils.ClickTestCase):
 
 
 class TestLinked(cmptest.TestCase, test_utils.ClickTestCase):
+    @test_utils.docfile
+    def test_linked_cycle(self, filename):
+        """
+        2025-01-01 open Assets:Cash
+        2025-01-01 open Income:Sales
+        2025-01-02 * "First" ^a ^b
+          Assets:Cash  1 USD
+          Income:Sales
+        2025-01-03 * "Unrelated" ^d
+          Assets:Cash  2 USD
+          Income:Sales
+        2025-01-04 * "Second" ^b ^c
+          Assets:Cash  3 USD
+          Income:Sales
+        2025-01-05 * "Third" ^c ^z
+          Assets:Cash  4 USD
+          Income:Sales
+        2025-01-06 * "Last" ^z ^a
+          Assets:Cash  5 USD
+          Income:Sales
+        """
+        output = self.run_with_args(doctor, "linked", filename, "11").stdout
+        self.assertEqual(
+            ["First", "Second", "Third", "Last"], re.findall(r'"(\w+)"', output)
+        )
+        direct = self.run_with_args(doctor, "linked", filename, "^a").stdout
+        self.assertEqual(["First", "Last"], re.findall(r'"(\w+)"', direct))
+
     test_string = """
         2013-01-01 open Expenses:Movie
         2013-01-01 open Assets:Cash

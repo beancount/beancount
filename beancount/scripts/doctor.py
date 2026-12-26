@@ -467,33 +467,29 @@ def find_linked_entries(entries, links, follow_links: bool):
     links. Best would be to query the user (in Emacs) when there are many
     links present.
     """
-    linked_entries = []
     if not follow_links:
-        linked_entries = [
+        return [
             entry
             for entry in entries
             if (isinstance(entry, data.Transaction) and entry.links and entry.links & links)
         ]
-    else:
-        links = set(links)
-        linked_entries = []
-        while True:
-            num_linked = len(linked_entries)
-            linked_entries = [
-                entry
-                for entry in entries
-                if (
-                    isinstance(entry, data.Transaction)
-                    and entry.links
-                    and entry.links & links
-                )
-            ]
-            if len(linked_entries) == num_linked:
-                break
-            for entry in linked_entries:
-                if entry.links:
-                    links.update(entry.links)
-    return linked_entries
+
+    # Follow each link once. Select by index to preserve ledger order and
+    # separate occurrences of otherwise identical transactions.
+    by_link = collections.defaultdict(list)
+    for index, entry in enumerate(entries):
+        if isinstance(entry, data.Transaction) and entry.links:
+            for link in entry.links:
+                by_link[link].append(index)
+
+    pending = set(links)
+    selected = set()
+    while pending:
+        for index in by_link.pop(pending.pop(), ()):
+            if index not in selected:
+                selected.add(index)
+                pending.update(entries[index].links)
+    return [entry for index, entry in enumerate(entries) if index in selected]
 
 
 def find_tagged_entries(entries, tag):
