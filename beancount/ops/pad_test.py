@@ -18,6 +18,35 @@ from beancount.parser import cmptest
 
 
 class TestPadding(cmptest.TestCase):
+    def test_no_pads_returns_copy(self):
+        entries = [data.Open({}, datetime.date(2013, 5, 1), "Assets:Bank", None, None)]
+        result, errors = pad.pad(entries, {})
+        self.assertEqual(result, entries)
+        self.assertIsNot(result, entries)
+        self.assertFalse(errors)
+
+    @loader.load_doc()
+    def test_pad_distinct_prefixes(self, entries, errors, __):
+        """
+        2013-05-01 open Assets:Bank
+        2013-05-01 open Assets:Bank:Cash
+        2013-05-01 open Assets:Banking
+        2013-05-01 open Equity:Opening
+
+        2013-05-02 * "Deposit"
+          Assets:Bank:Cash    3 USD
+          Assets:Banking      5 USD
+          Equity:Opening     -8 USD
+
+        2013-05-03 pad Assets:Bank Equity:Opening
+        2013-05-03 pad Assets:Banking Equity:Opening
+        2013-05-04 balance Assets:Bank      10 USD
+        2013-05-04 balance Assets:Banking   20 USD
+        """
+        self.assertFalse(errors)
+        deposits = [txn.postings[0].units for txn in data.filter_txns(entries)]
+        self.assertEqual(deposits, [A("3 USD"), A("7 USD"), A("15 USD")])
+
     @loader.load_doc()
     def test_pad_simple(self, entries, errors, __):
         """
