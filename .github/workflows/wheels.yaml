@@ -32,7 +32,7 @@ jobs:
             architecture: AMD64
           - os: windows-latest
             architecture: x86
-          - os: windows-latest
+          - os: windows-11-arm
             architecture: ARM64
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +50,11 @@ jobs:
         with:
           architecture: x86
         if: runner.os == 'Windows' && matrix.architecture == 'x86'
+      - name: Set up MSVC environment
+        if: runner.os == 'Windows' && matrix.architecture == 'ARM64'
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: arm64
 
 
       - run: pip install cibuildwheel~=4.4.0
@@ -88,7 +93,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pattern: ["macosx*", "manylinux*", "win32*", "win_amd64*", "beancount-*.tar.gz"]
+        pattern: ["macosx*", "manylinux*", "win32*", "win_amd64*", "win_arm64*", "beancount-*.tar.gz"]
     environment:
       name: pypi
       url: https://pypi.org/p/beancount
