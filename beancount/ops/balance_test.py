@@ -285,6 +285,21 @@ class TestBalance(unittest.TestCase):
         self.assertEqual([], list(map(type, errors)))
 
     @loader.load_doc()
+    def test_balance_grandparent_ignores_similar_prefix(self, entries, errors, __):
+        """
+        2013-05-01 open Assets:Bank
+        2013-05-01 open Assets:Bank:AU:Cash
+        2013-05-01 open Assets:Banking:AU:Cash
+
+        2013-05-02 *
+          Assets:Bank:AU:Cash         100 AUD
+          Assets:Banking:AU:Cash     -100 AUD
+
+        2013-05-03 balance Assets:Bank  100 AUD
+        """
+        self.assertEqual([], errors)
+
+    @loader.load_doc()
     def test_balance_mixed_cost_and_no_cost(self, entries, errors, __):
         """
         2013-05-01 open Assets:Invest

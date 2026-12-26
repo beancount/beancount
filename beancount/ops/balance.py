@@ -74,17 +74,11 @@ def check(entries, options_map):
     # inventory balance.
     asserted_accounts = {entry.account for entry in entries if isinstance(entry, Balance)}
 
-    # Add all children accounts of an asserted account to be calculated as well,
-    # and pre-create these accounts, and only those (we're just being tight to
-    # make sure).
-    asserted_match_list = [
-        account.parent_matcher(account_) for account_ in asserted_accounts
-    ]
-    for account_ in getters.get_accounts(entries):
-        if account_ in asserted_accounts or any(
-            match(account_) for match in asserted_match_list
-        ):
-            realization.get_or_create(real_root, account_)
+    # Check each account and its parents instead of scanning every assertion.
+    if asserted_accounts:
+        for account_ in getters.get_accounts(entries):
+            if not asserted_accounts.isdisjoint(account.parents(account_)):
+                realization.get_or_create(real_root, account_)
 
     # Get the Open directives for each account.
     open_close_map = getters.get_account_open_close(entries)
