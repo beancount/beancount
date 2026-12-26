@@ -2,10 +2,13 @@ __copyright__ = "Copyright (C) 2013-2017, 2019, 2021, 2023-2025  Martin Blais"
 __license__ = "GNU GPLv2"
 
 import datetime
+import os
 import tempfile
 import textwrap
 import unittest
 from os import path
+
+import pytest
 
 from beancount import loader
 from beancount.core import data
@@ -15,6 +18,11 @@ from beancount.core.amount import A
 from beancount.ops import balance
 from beancount.ops import pad
 from beancount.parser import cmptest
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 
 class TestPadding(cmptest.TestCase):

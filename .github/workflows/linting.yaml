@@ -5,6 +5,18 @@ on:
   - workflow_dispatch
 
 jobs:
+  rust-lints:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: trim21/setup-rust@v0.0.1
+        with:
+          components: rustfmt, clippy
+      - name: Cargo fmt
+        run: cargo fmt --all -- --check
+      - name: Cargo clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
   pre-commit:
     runs-on: ubuntu-latest
     steps:

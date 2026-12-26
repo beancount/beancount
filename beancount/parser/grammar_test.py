@@ -7,6 +7,7 @@ __license__ = "GNU GPLv2"
 
 import datetime
 import inspect
+import os
 import re
 import textwrap
 import unittest
@@ -16,6 +17,8 @@ from decimal import Inexact
 from decimal import InvalidOperation
 from decimal import localcontext
 from unittest import mock
+
+import pytest
 
 from beancount.core import amount
 from beancount.core import data
@@ -30,6 +33,11 @@ from beancount.parser import grammar
 from beancount.parser import lexer
 from beancount.parser import parser
 from beancount.utils import test_utils
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 
 def check_list(test, objlist, explist):

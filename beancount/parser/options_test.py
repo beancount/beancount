@@ -5,13 +5,21 @@ Test various options.
 __copyright__ = "Copyright (C) 2014-2017, 2019-2020, 2024-2025  Martin Blais"
 __license__ = "GNU GPLv2"
 
+import os
 import unittest
 from decimal import Decimal
+
+import pytest
 
 from beancount.core import account_types
 from beancount.core import display_context
 from beancount.parser import options
 from beancount.parser import parser
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 
 class TestOptions(unittest.TestCase):

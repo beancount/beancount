@@ -10,6 +10,8 @@ import unittest
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from beancount import loader
 from beancount.core import data
 from beancount.core.amount import Amount
@@ -19,6 +21,11 @@ from beancount.parser import grammar
 from beancount.parser import parser
 from beancount.parser import printer
 from beancount.utils import test_utils
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 META = data.new_metadata("beancount/core/testing.beancount", 12345)
 

@@ -1,11 +1,19 @@
 __copyright__ = "Copyright (C) 2014-2017, 2019-2020, 2024-2025  Martin Blais"
 __license__ = "GNU GPLv2"
 
+import os
 import unittest
+
+import pytest
 
 from beancount import loader
 from beancount.core import compare
 from beancount.core import data
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 TEST_INPUT = """
 

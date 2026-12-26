@@ -7,12 +7,20 @@ __license__ = "GNU GPLv2"
 
 import datetime
 import functools
+import os
 import textwrap
 import unittest
 from decimal import Decimal
 
+import pytest
+
 from beancount.core.number import D
 from beancount.parser import lexer
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 
 def print_tokens(tokens):

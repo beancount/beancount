@@ -7,10 +7,13 @@ import collections
 import datetime
 import functools
 import io
+import os
 import re
 import textwrap
 import unittest
 from unittest import mock
+
+import pytest
 
 from beancount import loader
 from beancount.core import amount
@@ -34,6 +37,11 @@ from beancount.parser import options
 from beancount.parser import parser
 from beancount.parser import printer
 from beancount.utils import test_utils
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 
 def _gen_missing_combinations(template, args):

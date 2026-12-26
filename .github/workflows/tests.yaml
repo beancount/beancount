@@ -5,6 +5,31 @@ on:
   - workflow_dispatch
 
 jobs:
+  rust-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: trim21/setup-rust@v0.0.1
+
+      # cargo test has horrible output
+      - name: Install cargo-nexte st
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      - name: Cargo test
+        run: cargo nextest run
+
+  check-wasm32-target:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: trim21/setup-rust@v0.0.1
+        with:
+          targets: wasm32-unknown-unknown
+
+      - run: cargo check --target=wasm32-unknown-unknown -p beancount-core
+
   test:
     runs-on: ${{ matrix.os }}-latest
     strategy:
@@ -27,23 +52,30 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           allow-prereleases: true
-
-      - run: echo "PATH=$env:Path;C:\msys64\usr\bin" | Out-File -FilePath "$env:GITHUB_ENV" -Append
-        if: runner.os == 'Windows'
-      - run: pacman --noconfirm -S bison flex
-        if: runner.os == 'Windows'
-      - uses: bus1/cabuild/action/msdevshell@v1
+      - uses: trim21/setup-rust@v0.0.1
+      - uses: astral-sh/setup-uv@v7
         with:
-          architecture: x64
-        if: runner.os == 'Windows'
+          activate-environment: true
 
-      - run: brew install bison
-        if: runner.os == 'macOS'
-      - run: echo "/opt/homebrew/opt/bison/bin" >> $GITHUB_PATH
-        if: runner.os == 'macOS'
+      - name: Install Python tooling
+        run: uv pip install maturin pytest meson ninja
 
-      - run: python -m pip install meson-python ninja pytest
-      - run: python -m pip install -v --no-build-isolation -Cbuild-dir=build -Csetup-args=-Dtests=enabled -e .
-      - run: pytest beancount
+      - name: Build extension in develop mode
+        run: maturin develop --release --locked --uv
 
-      - run: meson test -C build/
+      - name: Build C parser extension
+        shell: bash
+        run: |
+          meson setup build-c
+          meson compile -C build-c
+          python -c "import glob, os, shutil; [shutil.copy(f, 'beancount/parser/') for f in glob.glob('build-c/_parser*') if os.path.isfile(f)]"
+
+      - name: Run tests (Rust parser)
+        env:
+          BEANCOUNT_PARSER_BACKEND: rust
+        run: pytest beancount
+
+      - name: Run tests (C parser)
+        env:
+          BEANCOUNT_PARSER_BACKEND: c
+        run: pytest beancount

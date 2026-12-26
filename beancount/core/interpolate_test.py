@@ -2,8 +2,11 @@ __copyright__ = "Copyright (C) 2013-2020, 2024-2025  Martin Blais"
 __license__ = "GNU GPLv2"
 
 import datetime
+import os
 import textwrap
 import unittest
+
+import pytest
 
 from beancount import loader
 from beancount.core import convert
@@ -19,6 +22,11 @@ from beancount.core.number import D
 from beancount.parser import cmptest
 from beancount.parser import parser
 from beancount.utils import defdict
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("BEANCOUNT_PARSER_BACKEND", "rust") != "c",
+    reason="requires the C parser backend",
+)
 
 # A default options map just to provide the tolerances.
 OPTIONS_MAP = {

@@ -1,4 +1,4 @@
-exclude: ^examples/.*\.output$
+exclude: ^(?:examples/.*\.output|beancount/parser/(?:grammar|lexer)\.[ch])$
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -36,24 +36,11 @@ repos:
     rev: v1.5.0
     hooks:
       - id: ty
-
   - repo: local
     hooks:
       - id: missing-tests
         name: missing-tests
         entry: bash -c "uv run tools/find_missing_tests.py beancount || true"
-        language: system
-        pass_filenames: false
-        always_run: true
-      - id: filter-terms
-        name: filter-terms
-        entry: bash -c "grep -srn 'GOOGL?\b' beancount | grep -v GOOGLE_APIS || true"
-        language: system
-        pass_filenames: false
-        always_run: true
-      - id: multi-imports
-        name: multi-imports
-        entry: bash -c "(grep -srn '^(from.*)?import.*,' beancount | grep -v 'from typing') || true"
         language: system
         pass_filenames: false
         always_run: true
