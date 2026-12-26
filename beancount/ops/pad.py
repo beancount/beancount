@@ -228,27 +228,44 @@ def _compute_amounts(checks, options_map):
 
     amounts = {}
 
-    def compute(index):
-        # Break cycles.
-        amounts[index] = ZERO
-
+    def dependencies(index):
+        """List the checks whose padding is part of this check's total, with a sign."""
         check = checks[index]
-        expected = check.balance.amount
-        key = (check.balance.account, expected.currency)
-        number = check.inventory.get_currency_units(expected.currency).number
-        number += totals[key]
-        for pad_index, other_index, sign in pending[key]:
+        dependencies_ = []
+        for pad_index, other_index, sign in pending[
+            (check.balance.account, check.balance.amount.currency)
+        ]:
             if pad_index > check.balance_index:
                 break
             if other_index != index:
-                if other_index not in amounts:
-                    compute(other_index)
-                number += sign * amounts[other_index]
+                dependencies_.append((other_index, sign))
+        return dependencies_
 
-        # Use the specified tolerance or automatically infer it.
-        tolerance = balance.get_balance_tolerance(check.balance, options_map)
-        if abs(number - expected.number) > tolerance:
-            amounts[index] = expected.number - number
+    def compute(index):
+        # Go through the dependencies depth-first. This doesn't recurse, because a
+        # chain of pads can be longer than the recursion limit. The zeros break cycles.
+        amounts[index] = ZERO
+        stack = [(index, iter(dependencies(index)))]
+        while stack:
+            index, others = stack[-1]
+            missing = next((other for other, _ in others if other not in amounts), None)
+            if missing is not None:
+                amounts[missing] = ZERO
+                stack.append((missing, iter(dependencies(missing))))
+                continue
+            stack.pop()
+
+            check = checks[index]
+            expected = check.balance.amount
+            number = check.inventory.get_currency_units(expected.currency).number
+            number += totals[(check.balance.account, expected.currency)]
+            for other, sign in dependencies(index):
+                number += sign * amounts[other]
+
+            # Use the specified tolerance or automatically infer it.
+            tolerance = balance.get_balance_tolerance(check.balance, options_map)
+            if abs(number - expected.number) > tolerance:
+                amounts[index] = expected.number - number
 
     for index, check_changes in enumerate(changes):
         if index not in amounts:

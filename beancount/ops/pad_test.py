@@ -2,6 +2,8 @@ __copyright__ = "Copyright (C) 2013-2017, 2019, 2021, 2023-2025  Martin Blais"
 __license__ = "GNU GPLv2"
 
 import datetime
+import itertools
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -703,6 +705,23 @@ class TestPadding(cmptest.TestCase):
         2022-01-04 balance Assets:B  20 USD
         """
         self.assertIn(balance.BalanceError, list(map(type, errors)))
+
+    def test_pad_long_chain(self):
+        # Each account is the source of the previous one and is checked before it, so
+        # the first check depends on all the others.
+        num_accounts = sys.getrecursionlimit() + 100
+        accounts = ["Assets:A{}".format(index) for index in range(num_accounts)]
+        lines = ["2022-01-01 open {}".format(account) for account in accounts]
+        for account, source in itertools.pairwise(accounts):
+            lines.append("2022-01-02 pad {} {}".format(account, source))
+        for account in reversed(accounts[:-1]):
+            lines.append("2022-01-03 balance {}  1 USD".format(account))
+        entries, errors, _ = loader.load_string("\n".join(lines))
+        self.assertFalse(errors)
+        self.assertEqual(
+            {D(index + 1) for index in range(num_accounts - 1)},
+            {entry.postings[0].units.number for entry in data.filter_txns(entries)},
+        )
 
     @loader.load_doc()
     def test_pad_ignores_check_on_child(self, entries, errors, __):
