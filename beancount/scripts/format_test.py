@@ -634,6 +634,80 @@ class TestScriptFormat(test_utils.ClickTestCase):
             result.stdout,
         )
 
+    @test_utils.docfile
+    def test_quote_in_comment(self, filename):
+        """
+        2023-02-02 * "Hardware store"
+          Assets:Checking                          -39.99 EUR ; 2" pipe
+          Expenses:Home                                                39.99 EUR
+        """
+        result = self.run_with_args(format.main, filename)
+        self.assertEqual(
+            textwrap.dedent("""
+        2023-02-02 * "Hardware store"
+          Assets:Checking  -39.99 EUR ; 2" pipe
+          Expenses:Home     39.99 EUR
+        """),
+            result.stdout,
+        )
+
+    @test_utils.docfile
+    def test_quote_in_ignored_line(self, filename):
+        """
+        * Work on the 2" pipe
+        2023-02-02 * "Hardware store"
+          Assets:Checking                          -39.99 EUR
+          Expenses:Home                                                39.99 EUR
+        """
+        result = self.run_with_args(format.main, filename)
+        self.assertEqual(
+            textwrap.dedent("""
+        * Work on the 2" pipe
+        2023-02-02 * "Hardware store"
+          Assets:Checking  -39.99 EUR
+          Expenses:Home     39.99 EUR
+        """),
+            result.stdout,
+        )
+
+    @test_utils.docfile
+    def test_quote_in_comment_before_multiline_narration(self, filename):
+        """
+        ; 2" pipe
+        2023-02-02 * "First line; not a comment
+          Assets:Checking     1.00 EUR"
+          Assets:Checking                          -39.99 EUR
+          Expenses:Home                                                39.99 EUR
+        """
+        result = self.run_with_args(format.main, filename)
+        self.assertEqual(
+            textwrap.dedent("""
+        ; 2" pipe
+        2023-02-02 * "First line; not a comment
+          Assets:Checking     1.00 EUR"
+          Assets:Checking  -39.99 EUR
+          Expenses:Home     39.99 EUR
+        """),
+            result.stdout,
+        )
+
+    @test_utils.docfile
+    def test_escaped_backslash_before_closing_quote(self, filename):
+        """
+        2023-02-02 * "C:\\\\"
+          Assets:Checking                          -39.99 EUR
+          Expenses:Home                                                39.99 EUR
+        """
+        result = self.run_with_args(format.main, filename)
+        self.assertEqual(
+            textwrap.dedent("""
+        2023-02-02 * "C:\\\\"
+          Assets:Checking  -39.99 EUR
+          Expenses:Home     39.99 EUR
+        """),
+            result.stdout,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
