@@ -11,6 +11,35 @@ from beancount.utils import test_utils
 
 class TestCommodityLifetimes(test_utils.TestCase):
     @loader.load_doc()
+    def test_transfer_and_multiple_lots(self, entries, errors, _):
+        """
+        2025-01-01 open Assets:One
+        2025-01-01 open Assets:Two
+        2025-01-01 open Assets:Cash
+        2025-01-02 * "Buy"
+          Assets:One    2 HOOL {10 USD}
+          Assets:Cash  -20 USD
+        2025-01-03 * "Move the entire holding"
+          Assets:One   -2 HOOL {10 USD}
+          Assets:Two    2 HOOL {10 USD}
+        2025-01-04 * "Buy another lot"
+          Assets:Two    1 HOOL {20 USD}
+          Assets:Cash  -20 USD
+        2025-01-05 * "Close one lot"
+          Assets:Two   -2 HOOL {10 USD}
+          Assets:Cash   20 USD
+        2025-01-06 * "Close the last lot"
+          Assets:Two   -1 HOOL {20 USD}
+          Assets:Cash   20 USD
+        """
+        self.assertFalse(errors)
+        interval = [(datetime.date(2025, 1, 2), datetime.date(2025, 1, 7))]
+        self.assertEqual(
+            {("HOOL", "USD"): interval, ("USD", None): interval},
+            lifetimes.get_commodity_lifetimes(entries),
+        )
+
+    @loader.load_doc()
     def test_lifetimes_different_currencies(self, entries, errors, _):
         """
         2000-01-01 open Assets:US:Invest:Cash    USD
