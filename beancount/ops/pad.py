@@ -3,6 +3,9 @@
 __copyright__ = "Copyright (C) 2013-2017, 2020, 2024-2025  Martin Blais"
 __license__ = "GNU GPLv2"
 
+import collections
+import copy
+from decimal import Decimal
 from typing import NamedTuple
 
 from beancount.core import account
@@ -11,9 +14,8 @@ from beancount.core import data
 from beancount.core import flags
 from beancount.core import inventory
 from beancount.core import position
-from beancount.core import realization
+from beancount.core.number import ZERO
 from beancount.ops import balance
-from beancount.utils import misc_utils
 
 __plugins__ = ("pad",)
 
@@ -26,6 +28,22 @@ class PadError(NamedTuple):
     entry: data.Pad
 
 
+class _Check(NamedTuple):
+    """A balance check that may insert padding at an earlier Pad directive."""
+
+    # The active pad, and its index in the list of entries.
+    pad: data.Pad
+    pad_index: int
+
+    # The balance check, and its index in the list of entries.
+    balance: data.Balance
+    balance_index: int
+
+    # The contents of the account and its children just before the check, without
+    # any of the padding.
+    inventory: inventory.Inventory
+
+
 def pad(entries, options_map):
     """Insert transaction entries for to fulfill a subsequent balance check.
 
@@ -34,6 +52,10 @@ def pad(entries, options_map):
     Note that this doesn't pad across parent-child relationships, it is a very
     simple kind of pad. (I have found this to be sufficient in practice, and
     simpler to implement and understand.)
+
+    The source account of a pad may be padded itself. The amount inserted for a
+    check accounts for all the padding inserted before it, whichever account
+    that padding is for.
 
     Furthermore, this pads for a single currency only, that is, balance checks
     are specified only for one currency at a time, and pads will only be
@@ -48,146 +70,39 @@ def pad(entries, options_map):
     """
     pad_errors = []
 
-    # Find all the pad entries and group them by account.
-    pads = list(misc_utils.filter_type(entries, data.Pad))
-    pad_dict = misc_utils.groupby(lambda x: x.account, pads)
-
-    # Partially realize the postings, so we can iterate them by account.
-    by_account = realization.postings_by_account(entries)
-
     # A dict of pad -> list of entries to be inserted.
-    new_entries = {id(pad): [] for pad in pads}
+    new_entries = {id(entry): [] for entry in entries if isinstance(entry, data.Pad)}
+    if not new_entries:
+        return list(entries), pad_errors
 
-    # Process each account that has a padding group.
-    for account_, pad_list in sorted(pad_dict.items()):
-        # Last encountered / currency active pad entry.
-        active_pad = None
+    checks = _find_checks(entries)
+    amounts = _compute_amounts(checks, options_map)
+    for check, number in zip(checks, amounts, strict=True):
+        if not number:
+            continue
+        check_amount = check.balance.amount
 
-        # Gather all the postings for the account and its children.
-        postings = []
-        is_child = account.parent_matcher(account_)
-        for item_account, item_postings in by_account.items():
-            if is_child(item_account):
-                postings.extend(item_postings)
-        postings.sort(key=data.posting_sortkey)
+        # Note: we decide that it's an error to try to pad positions at cost; we
+        # check here that all the existing positions with that currency have no
+        # cost.
+        for position_ in check.inventory.get_positions():
+            if (
+                position_.units.currency == check_amount.currency
+                and position_.cost is not None
+            ):
+                pad_errors.append(
+                    PadError(
+                        check.balance.meta,
+                        "Attempt to pad an entry with cost for balance: {}".format(
+                            check.inventory
+                        ),
+                        check.pad,
+                    )
+                )
 
-        # A set of currencies already padded so far in this account.
-        padded_lots = set()
-
-        pad_balance = inventory.Inventory()
-        for entry in postings:
-            assert not isinstance(entry, data.Posting)
-            if isinstance(entry, data.TxnPosting):
-                # This is a transaction; update the running balance for this
-                # account.
-                pad_balance.add_position(entry.posting)
-
-            elif isinstance(entry, data.Pad):
-                if entry.account == account_:
-                    # Mark this newly encountered pad as active and allow all lots
-                    # to be padded heretofore.
-                    active_pad = entry
-                    padded_lots = set()
-
-            elif isinstance(entry, data.Balance):
-                check_amount = entry.amount
-
-                # Compare the current balance amount to the expected one from
-                # the check entry. IMPORTANT: You need to understand that this
-                # does not check a single position, but rather checks that the
-                # total amount for a particular currency (which itself is
-                # distinct from the cost).
-                balance_amount = pad_balance.get_currency_units(check_amount.currency)
-                diff_amount = amount.sub(balance_amount, check_amount)
-                assert diff_amount.number is not None
-
-                # Use the specified tolerance or automatically infer it.
-                tolerance = balance.get_balance_tolerance(entry, options_map)
-
-                if abs(diff_amount.number) > tolerance:
-                    # The check fails; we need to pad.
-
-                    # Pad only if pad entry is active and we haven't already
-                    # padded that lot since it was last encountered.
-                    if active_pad and (check_amount.currency not in padded_lots):
-                        # Note: we decide that it's an error to try to pad
-                        # positions at cost; we check here that all the existing
-                        # positions with that currency have no cost.
-                        positions = [
-                            pos
-                            for pos in pad_balance.get_positions()
-                            if pos.units.currency == check_amount.currency
-                        ]
-                        for position_ in positions:
-                            if position_.cost is not None:
-                                pad_errors.append(
-                                    PadError(
-                                        entry.meta,
-                                        (
-                                            "Attempt to pad an entry with cost for "
-                                            "balance: {}".format(pad_balance)
-                                        ),
-                                        active_pad,
-                                    )
-                                )
-
-                        # Thus our padding lot is without cost by default.
-                        diff_position = position.Position.from_amounts(
-                            amount.Amount(
-                                check_amount.number - balance_amount.number,
-                                check_amount.currency,
-                            )
-                        )
-
-                        # Synthesize a new transaction entry for the difference.
-                        narration = (
-                            "(Padding inserted for Balance of {} for difference {})"
-                        ).format(check_amount, diff_position)
-                        new_entry = data.Transaction(
-                            active_pad.meta.copy(),
-                            active_pad.date,
-                            flags.FLAG_PADDING,
-                            None,
-                            narration,
-                            data.EMPTY_SET,
-                            data.EMPTY_SET,
-                            [],
-                        )
-
-                        new_entry.postings.append(
-                            data.Posting(
-                                active_pad.account,
-                                diff_position.units,
-                                diff_position.cost,
-                                None,
-                                None,
-                                entry.meta,
-                            )
-                        )
-                        neg_diff_position = -diff_position
-                        new_entry.postings.append(
-                            data.Posting(
-                                active_pad.source_account,
-                                neg_diff_position.units,
-                                neg_diff_position.cost,
-                                None,
-                                None,
-                                entry.meta,
-                            )
-                        )
-
-                        # Save it for later insertion after the active pad.
-                        new_entries[id(active_pad)].append(new_entry)
-
-                        # Fixup the running balance.
-                        pos, _ = pad_balance.add_position(diff_position)
-                        if pos is not None and pos.is_negative_at_cost():
-                            raise ValueError(
-                                "Position held at cost goes negative: {}".format(pos)
-                            )
-
-                # Mark this lot as padded. Further checks should not pad this lot.
-                padded_lots.add(check_amount.currency)
+        # Synthesize a new transaction entry for the difference, for later
+        # insertion after the active pad.
+        new_entries[id(check.pad)].append(_create_padding(check, number))
 
     # Insert the newly created entries right after the pad entries that created them.
     padded_entries = []
@@ -202,3 +117,178 @@ def pad(entries, options_map):
                 pad_errors.append(PadError(entry.meta, "Unused Pad entry", entry))
 
     return padded_entries, pad_errors
+
+
+def _find_checks(entries):
+    """Find the balance checks that a Pad directive applies to.
+
+    This is the first check of each currency that follows the pad, on the very
+    account of the pad. Checks on its child accounts do not count.
+
+    Args:
+      entries: A list of directives.
+    Returns:
+      A list of _Check instances, in the order of the balance checks.
+    """
+    # The running balance of each padded account, including its children.
+    balances = {
+        entry.account: inventory.Inventory()
+        for entry in entries
+        if isinstance(entry, data.Pad)
+    }
+
+    # The padded accounts that a posting to an account contributes to.
+    padded_parents = {}
+
+    # The last encountered pad of each account and its index, and the currencies
+    # already checked since then.
+    active_pads = {}
+    checked_currencies = {}
+
+    checks = []
+    for index, entry in enumerate(entries):
+        if isinstance(entry, data.Transaction):
+            for posting in entry.postings:
+                parents = padded_parents.get(posting.account)
+                if parents is None:
+                    parents = padded_parents[posting.account] = [
+                        parent
+                        for parent in account.parents(posting.account)
+                        if parent in balances
+                    ]
+                for parent in parents:
+                    balances[parent].add_position(posting)
+
+        elif isinstance(entry, data.Pad):
+            # Mark this newly encountered pad as active and allow all currencies
+            # to be padded again.
+            active_pads[entry.account] = (entry, index)
+            checked_currencies[entry.account] = set()
+
+        elif isinstance(entry, data.Balance) and entry.account in active_pads:
+            # Further checks in the same currency should not pad it again.
+            currency = entry.amount.currency
+            if currency not in checked_currencies[entry.account]:
+                checked_currencies[entry.account].add(currency)
+                checks.append(
+                    _Check(
+                        *active_pads[entry.account],
+                        entry,
+                        index,
+                        copy.copy(balances[entry.account]),
+                    )
+                )
+
+    return checks
+
+
+def _compute_amounts(checks, options_map):
+    """Compute the amounts to insert in order to fulfill the given checks.
+
+    Padding is inserted at the pad but its amount depends on the later check.
+    Another account may be checked in between, so the amounts cannot always be
+    computed in the order of the checks. Compute those that a check needs first.
+
+    Accounts that pad each other over the same period cannot be solved in general,
+    because padding only moves an amount between them. The padding that closes
+    such a cycle is taken as zero, and the balance checks report what is left.
+
+    Args:
+      checks: A list of _Check instances, in the order of the balance checks.
+      options_map: A parser options dict.
+    Returns:
+      A list of Decimal numbers, one for each check, zero if no padding is needed.
+    """
+    # For each account and currency, the padding that is yet to be added to its
+    # total, as (pad index, check index, sign of the change) in the order of the
+    # pads, and the total of the padding of the checks processed so far.
+    pending = collections.defaultdict(list)
+    totals = collections.defaultdict(Decimal)
+
+    # For each check, the items of the above that its padding belongs to.
+    changes = []
+
+    checked_accounts = {check.balance.account for check in checks}
+    for index, check in enumerate(checks):
+        account_parents = set(account.parents(check.pad.account))
+        source_parents = set(account.parents(check.pad.source_account))
+        check_changes = []
+        for sign, parents in (
+            (1, account_parents - source_parents),
+            (-1, source_parents - account_parents),
+        ):
+            for parent in parents & checked_accounts:
+                key = (parent, check.balance.amount.currency)
+                item = (check.pad_index, index, sign)
+                pending[key].append(item)
+                check_changes.append((key, item))
+        changes.append(check_changes)
+    for items in pending.values():
+        items.sort()
+
+    amounts = {}
+
+    def compute(index):
+        # Break cycles.
+        amounts[index] = ZERO
+
+        check = checks[index]
+        expected = check.balance.amount
+        key = (check.balance.account, expected.currency)
+        number = check.inventory.get_currency_units(expected.currency).number
+        number += totals[key]
+        for pad_index, other_index, sign in pending[key]:
+            if pad_index > check.balance_index:
+                break
+            if other_index != index:
+                if other_index not in amounts:
+                    compute(other_index)
+                number += sign * amounts[other_index]
+
+        # Use the specified tolerance or automatically infer it.
+        tolerance = balance.get_balance_tolerance(check.balance, options_map)
+        if abs(number - expected.number) > tolerance:
+            amounts[index] = expected.number - number
+
+    for index, check_changes in enumerate(changes):
+        if index not in amounts:
+            compute(index)
+        for key, item in check_changes:
+            totals[key] += item[-1] * amounts[index]
+            pending[key].remove(item)
+
+    return [amounts[index] for index in range(len(checks))]
+
+
+def _create_padding(check, number):
+    """Create the transaction that a Pad directive inserts for a balance check.
+
+    Args:
+      check: An instance of _Check.
+      number: A Decimal, the number of units to add to the padded account.
+    Returns:
+      A Transaction directive.
+    """
+    # Our padding lot is without cost by default.
+    check_amount = check.balance.amount
+    diff_position = position.Position.from_amounts(
+        amount.Amount(number, check_amount.currency)
+    )
+    return data.Transaction(
+        check.pad.meta.copy(),
+        check.pad.date,
+        flags.FLAG_PADDING,
+        None,
+        "(Padding inserted for Balance of {} for difference {})".format(
+            check_amount, diff_position
+        ),
+        data.EMPTY_SET,
+        data.EMPTY_SET,
+        [
+            data.Posting(account_, position_.units, None, None, None, check.balance.meta)
+            for account_, position_ in (
+                (check.pad.account, diff_position),
+                (check.pad.source_account, -diff_position),
+            )
+        ],
+    )

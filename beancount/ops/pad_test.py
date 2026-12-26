@@ -9,9 +9,11 @@ from os import path
 
 from beancount import loader
 from beancount.core import data
+from beancount.core import flags
 from beancount.core import inventory
 from beancount.core import realization
 from beancount.core.amount import A
+from beancount.core.number import D
 from beancount.ops import balance
 from beancount.ops import pad
 from beancount.parser import cmptest
@@ -601,6 +603,132 @@ class TestPadding(cmptest.TestCase):
         # self.assertEqual(1, len(errors))
         # self.assertRegex(errors[0].message, "Balance failed")
         # self.assertEqual(datetime.date(2015, 9, 15), errors[0].entry.date)
+
+    @loader.load_doc()
+    def test_pad_chained_issue719(self, entries, errors, __):
+        """
+        2022-01-01 open Assets:A
+        2022-01-01 open Assets:B
+        2022-01-01 open Assets:C
+
+        2022-01-03 pad Assets:A Assets:B
+        2022-01-04 balance Assets:A  -50 USD
+
+        ;; This must see the 50 USD that the first pad has moved to Assets:B.
+        2022-01-05 pad Assets:B Assets:C
+        2022-01-06 balance Assets:B    0 USD
+        """
+        self.assertFalse(errors)
+        self.assertEqualEntries(
+            """
+        2022-01-01 open Assets:A
+        2022-01-01 open Assets:B
+        2022-01-01 open Assets:C
+
+        2022-01-03 pad Assets:A Assets:B
+
+        2022-01-03 P "(Padding inserted for Balance of -50 USD for difference -50 USD)"
+          Assets:A  -50 USD
+          Assets:B   50 USD
+
+        2022-01-04 balance Assets:A  -50 USD
+
+        2022-01-05 pad Assets:B Assets:C
+
+        2022-01-05 P "(Padding inserted for Balance of 0 USD for difference -50 USD)"
+          Assets:B  -50 USD
+          Assets:C   50 USD
+
+        2022-01-06 balance Assets:B    0 USD
+        """,
+            entries,
+        )
+
+    @loader.load_doc()
+    def test_pad_chained_source_checked_first(self, entries, errors, __):
+        """
+        2022-01-01 open Assets:Savings
+        2022-01-01 open Assets:Checking
+        2022-01-01 open Equity:Opening-Balances
+
+        2022-01-01 pad Assets:Savings Assets:Checking
+        2022-01-01 pad Assets:Checking Equity:Opening-Balances
+
+        ;; The amount that comes out of this account is known from the check below.
+        2022-01-15 balance Assets:Checking  100 USD
+        2022-01-31 balance Assets:Savings   500 USD
+        """
+        self.assertFalse(errors)
+        self.assertEqual(
+            [
+                ("Assets:Savings", D("500")),
+                ("Assets:Checking", D("-500")),
+                ("Assets:Checking", D("600")),
+                ("Equity:Opening-Balances", D("-600")),
+            ],
+            [
+                (posting.account, posting.units.number)
+                for entry in data.filter_txns(entries)
+                for posting in entry.postings
+            ],
+        )
+
+    @loader.load_doc()
+    def test_pad_chained_through_child(self, entries, errors, __):
+        """
+        2022-01-01 open Assets:Bank
+        2022-01-01 open Assets:Bank:Checking
+        2022-01-01 open Assets:Cash
+        2022-01-01 open Equity:Opening-Balances
+
+        2022-01-03 pad Assets:Cash Assets:Bank:Checking
+        2022-01-04 balance Assets:Cash   50 USD
+
+        2022-01-05 pad Assets:Bank Equity:Opening-Balances
+        2022-01-06 balance Assets:Bank  100 USD
+        """
+        self.assertFalse(errors)
+
+    @loader.load_doc(expect_errors=True)
+    def test_pad_cycle(self, entries, errors, __):
+        """
+        2022-01-01 open Assets:A
+        2022-01-01 open Assets:B
+
+        2022-01-03 pad Assets:A Assets:B
+        2022-01-03 pad Assets:B Assets:A
+
+        ;; Moving an amount between the two accounts can't fulfill both of these.
+        2022-01-04 balance Assets:A  10 USD
+        2022-01-04 balance Assets:B  20 USD
+        """
+        self.assertIn(balance.BalanceError, list(map(type, errors)))
+
+    @loader.load_doc()
+    def test_pad_ignores_check_on_child(self, entries, errors, __):
+        """
+        2022-01-01 open Assets:Bank
+        2022-01-01 open Assets:Bank:Checking
+        2022-01-01 open Assets:Bank:Savings
+        2022-01-01 open Equity:Opening-Balances
+
+        2022-01-01 pad Assets:Bank Equity:Opening-Balances
+
+        2022-01-02 *
+          Assets:Bank:Checking      5 USD
+          Assets:Bank:Savings       7 USD
+          Equity:Opening-Balances
+
+        ;; The pad is not for this account.
+        2022-01-03 balance Assets:Bank:Checking   5 USD
+        2022-01-04 balance Assets:Bank          100 USD
+        """
+        self.assertFalse(errors)
+        paddings = [
+            entry for entry in data.filter_txns(entries) if entry.flag == flags.FLAG_PADDING
+        ]
+        self.assertEqual(1, len(paddings))
+        self.assertEqual(A("88 USD"), paddings[0].postings[0].units)
 
     def test_pad_plugin_modify(self):
         with tempfile.TemporaryDirectory() as tmpdir:
