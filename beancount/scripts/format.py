@@ -21,6 +21,29 @@ NUMBER_RE = r"[-+]?\s*[\d,]+(?:\.\d*)?"
 PARENTHESIZED_BINARY_OP_RE = rf"\({NUMBER_RE}\s*[-+*/]\s*{NUMBER_RE}\)"
 
 
+def ends_in_string(line, in_string):
+    """Determine whether a string is still open at the end of a line.
+
+    Quotes in comments and in the lines the parser ignores (e.g. Org-mode headings)
+    don't delimit strings.
+
+    Args:
+      line: A string, a line of Beancount input.
+      in_string: A boolean, true if the line starts inside a multiline string.
+    Returns:
+      A boolean, true if the next line starts inside a multiline string.
+    """
+    if not in_string and line.startswith(("*", ":", "#", "!", "&", "?", "%")):
+        return False
+    for match in regex.finditer(r'\\.|[";]', line):
+        token = match.group()
+        if token == '"':
+            in_string = not in_string
+        elif token == ";" and not in_string:
+            break
+    return in_string
+
+
 def align_beancount(contents, prefix_width=None, num_width=None, currency_column=None):
     """Reformat Beancount input to align all the numbers at the same column.
 
@@ -62,8 +85,7 @@ def align_beancount(contents, prefix_width=None, num_width=None, currency_column
             else:
                 match_pairs.append((line, None, None))
 
-        if (line.count('"') - line.count('\\"')) % 2 == 1:
-            in_multiline_string = not in_multiline_string
+        in_multiline_string = ends_in_string(line, in_multiline_string)
 
     # Normalize whitespace before lines that have some indent and an account
     # name.
