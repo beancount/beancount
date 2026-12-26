@@ -10,7 +10,6 @@ __license__ = "GNU GPLv2"
 
 import collections
 import datetime
-import itertools
 
 from beancount.core import data
 from beancount.core import inventory
@@ -30,8 +29,8 @@ def get_commodity_lifetimes(entries):
     """
     lifetimes = collections.defaultdict(list)
 
-    # The current set of active commodities.
-    commodities = set()
+    # Number of open lots for each currency pair across all accounts.
+    open_lots = collections.Counter()
 
     # The current balances across all accounts.
     balances = collections.defaultdict(inventory.Inventory)
@@ -41,38 +40,30 @@ def get_commodity_lifetimes(entries):
         if not isinstance(entry, data.Transaction):
             continue
 
-        # Update the balance of affected accounts and check locally whether that
-        # triggered a change in the set of commodities.
-        commodities_changed = False
+        # A posting can open or close only its own lot. Apply the net changes
+        # together so that a transfer between accounts leaves the interval open.
+        changes = collections.Counter()
         for posting in entry.postings:
             balance = balances[posting.account]
-            commodities_before = balance.currency_pairs()
+            before = len(balance)
             balance.add_position(posting)
-            commodities_after = balance.currency_pairs()
-            if commodities_after != commodities_before:
-                commodities_changed = True
+            if len(balance) != before:
+                pair = (
+                    posting.units.currency,
+                    posting.cost.currency if posting.cost else None,
+                )
+                changes[pair] += len(balance) - before
 
-        # If there was a change in one of the affected account's list of
-        # commodities, recompute the total set globally. This should not
-        # occur very frequently.
-        if commodities_changed:
-            new_commodities = set(
-                itertools.chain(*(inv.currency_pairs() for inv in balances.values()))
-            )
-            if new_commodities != commodities:
-                # The new global set of commodities has changed; update our
-                # the dictionary of intervals.
-                for currency in new_commodities - commodities:
-                    lifetimes[currency].append((entry.date, None))
-
-                for currency in commodities - new_commodities:
-                    lifetime = lifetimes[currency]
-                    begin_date, end_date = lifetime.pop(-1)
-                    assert end_date is None
-                    lifetime.append((begin_date, entry.date + ONEDAY))
-
-                # Update our current set.
-                commodities = new_commodities
+        for pair, change in changes.items():
+            if not change:
+                continue
+            if not open_lots[pair]:
+                lifetimes[pair].append((entry.date, None))
+            open_lots[pair] += change
+            if not open_lots[pair]:
+                begin_date, end_date = lifetimes[pair].pop()
+                assert end_date is None
+                lifetimes[pair].append((begin_date, entry.date + ONEDAY))
 
     return lifetimes
 
