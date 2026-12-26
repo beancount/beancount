@@ -46,29 +46,36 @@ def pad(entries, options_map):
       A new list of directives, with Pad entries inserted, and a list of new
       errors produced.
     """
-    pad_errors = []
-
-    # Find all the pad entries and group them by account.
     pads = list(misc_utils.filter_type(entries, data.Pad))
-    pad_dict = misc_utils.groupby(lambda x: x.account, pads)
+    if not pads:
+        return list(entries), []
 
-    # Partially realize the postings, so we can iterate them by account.
+    pad_errors = []
+    # Keep the original account order for ties in posting_sortkey.
+    by_pad = {pad.account: [] for pad in pads}
+
     by_account = realization.postings_by_account(entries)
+    if len(by_pad) == 1:
+        # For one pad account, a single scan avoids walking every ancestor.
+        account_ = next(iter(by_pad))
+        prefix = account_ + account.sep
+        for name, items in by_account.items():
+            if name == account_ or name.startswith(prefix):
+                by_pad[account_].extend(items)
+    else:
+        for name, items in by_account.items():
+            for parent in account.parents(name):
+                if parent in by_pad:
+                    by_pad[parent].extend(items)
 
     # A dict of pad -> list of entries to be inserted.
     new_entries = {id(pad): [] for pad in pads}
 
     # Process each account that has a padding group.
-    for account_, pad_list in sorted(pad_dict.items()):
+    for account_, postings in sorted(by_pad.items()):
         # Last encountered / currency active pad entry.
         active_pad = None
 
-        # Gather all the postings for the account and its children.
-        postings = []
-        is_child = account.parent_matcher(account_)
-        for item_account, item_postings in by_account.items():
-            if is_child(item_account):
-                postings.extend(item_postings)
         postings.sort(key=data.posting_sortkey)
 
         # A set of currencies already padded so far in this account.
