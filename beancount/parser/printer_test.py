@@ -17,6 +17,7 @@ from beancount.core import data
 from beancount.core.amount import Amount
 from beancount.ops.balance import BalanceError
 from beancount.parser import cmptest
+from beancount.parser import grammar
 from beancount.parser import parser
 from beancount.parser import printer
 from beancount.utils import test_utils
@@ -426,6 +427,62 @@ class TestEntryPrinter(cmptest.TestCase):
         oss = io.StringIO()
         printer.EntryPrinter().write_metadata(meta, oss)
         self.assertEqual('  something: "a\\"\\\\c"\n', oss.getvalue())
+
+    def test_print_parse_round_trip_escaped_strings(self):
+        # Strings containing characters that are special in quoted strings
+        # (as commonly found in imported bank data) must be escaped when
+        # printed, so that the output parses back to the original entry.
+        narration = 'First line\nSecond "quoted" line\twith a tab and a \\ slash'
+        entry = data.Transaction(
+            META,
+            date(2014, 6, 8),
+            "*",
+            "Payee\nwith newline",
+            narration,
+            frozenset(),
+            frozenset(),
+            [],
+        )
+        oss = io.StringIO()
+        printer.print_entry(entry, file=oss)
+        printed = oss.getvalue()
+        self.assertNotIn("\nSecond", printed)
+        entries, errors, __ = parser.parse_string(printed)
+        self.assertFalse(errors)
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].payee, entry.payee)
+        self.assertEqual(entries[0].narration, narration)
+
+    def test_print_parse_round_trip_escaped_directive_strings(self):
+        special = 'Line 1\nLine 2 "quoted"\t\\slash\r\f\b'
+        directives = [
+            data.Note(
+                META, date(2014, 6, 8), "Assets:Cash", special, frozenset(), frozenset()
+            ),
+            data.Document(
+                META,
+                date(2014, 6, 8),
+                "Assets:Cash",
+                os.path.join(tempfile.gettempdir(), 'a"b\\c\nd\te.pdf'),
+                frozenset(),
+                frozenset(),
+            ),
+            data.Event(META, date(2014, 6, 8), special, special),
+            data.Query(META, date(2014, 6, 8), special, special),
+            data.Custom(
+                META,
+                date(2014, 6, 8),
+                special,
+                [grammar.ValueType(special, str)],
+            ),
+        ]
+        for directive in directives:
+            with self.subTest(directive=type(directive).__name__):
+                printed = printer.format_entry(directive)
+                entries, errors, __ = parser.parse_string(printed)
+                self.assertFalse(errors, printed)
+                self.assertEqual(len(entries), 1)
+                self.assertEqual(entries[0]._replace(meta=META), directive)
 
 
 def characterize_spaces(text):

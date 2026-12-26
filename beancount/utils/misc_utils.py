@@ -95,15 +95,36 @@ def skipiter(iterable, num_skip):
                 return
 
 
+_ESCAPE_STRING_TABLE = str.maketrans(
+    {
+        "\\": r"\\",
+        '"': r"\"",
+        "\n": r"\n",
+        "\t": r"\t",
+        "\r": r"\r",
+        "\f": r"\f",
+        "\b": r"\b",
+    }
+)
+
+
 def escape_string(string):
-    """Escape quotes and backslashes in payee and narration.
+    """Escape special characters in payee, narration and metadata strings.
+
+    This is the inverse of the unescaping the parser applies to quoted
+    strings (see cunescape() in beancount/parser/tokens.c): backslash,
+    double quote and the whitespace control characters it recognises are
+    replaced by their escape sequences, so that a printed entry can be
+    parsed back to the original string. In particular, a literal newline
+    (common in imported bank data) must not be printed as-is, as it would
+    break the entry across lines.
 
     Args:
       string: Any string.
     Returns:
       The input string, with offending characters replaced.
     """
-    return string.replace("\\", r"\\").replace('"', r"\"")
+    return string.translate(_ESCAPE_STRING_TABLE)
 
 
 def import_curses():

@@ -22,11 +22,11 @@ repos:
       - id: validate-pyproject
         # schema-store include schema for ruff config,
         # need to match ruff hook version
-        additional_dependencies: [ "validate-pyproject-schema-store[all]==2024.11.25" ]
+        additional_dependencies: [ "validate-pyproject-schema-store[all]==2026.12.24" ]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    # when we update this version, need also update schema-store and version of ruff inside Makefile to match it.
-    rev: 'v0.14.10'
+    # when we update this version, need also update schema-store to match it.
+    rev: 'v0.17.8'
     hooks:
       - id: ruff-check
         args: [ --fix ]
