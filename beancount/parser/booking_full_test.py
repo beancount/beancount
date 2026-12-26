@@ -2044,6 +2044,72 @@ class TestBookReductions(_BookingTestBase):
         """
 
     @book_test(Booking.STRICT)
+    def test_augment__opposite_units_not_at_cost__strict(self, _, __):
+        """
+        2020-01-01 * #ante
+          Assets:Account          100 HOOL {1.50 USD, 2020-01-01}
+          Assets:Account          -25 HOOL @ 1.60 USD
+
+        2020-01-05 * #apply
+          Assets:Account           50 HOOL {1.40 USD}
+
+        2020-01-05 * #booked
+          Assets:Account           50 HOOL {1.40 USD, 2020-01-05}
+
+        2020-01-01 * #ex
+          Assets:Account          100 HOOL {1.50 USD, 2020-01-01}
+          Assets:Account          -25 HOOL @ 1.60 USD
+          Assets:Account           50 HOOL {1.40 USD, 2020-01-05}
+        """
+
+    @book_test(Booking.FIFO)
+    def test_augment__opposite_units_not_at_cost__fifo(self, _, __):
+        """
+        2020-01-01 * #ante
+          Assets:Account          100 HOOL {1.50 USD, 2020-01-01}
+          Assets:Account          -25 HOOL @ 1.60 USD
+
+        2020-01-05 * #apply
+          Assets:Account           50 HOOL {1.40 USD}
+
+        2020-01-05 * #booked
+          Assets:Account           50 HOOL {1.40 USD, 2020-01-05}
+
+        2020-01-01 * #ex
+          Assets:Account          100 HOOL {1.50 USD, 2020-01-01}
+          Assets:Account          -25 HOOL @ 1.60 USD
+          Assets:Account           50 HOOL {1.40 USD, 2020-01-05}
+        """
+
+    @book_test(Booking.STRICT)
+    def test_augment__opposite_units_not_at_cost__short(self, _, __):
+        """
+        2020-01-01 * #ante
+          Assets:Account         -100 HOOL {1.50 USD, 2020-01-01}
+          Assets:Account           25 HOOL @ 1.60 USD
+
+        2020-01-05 * #apply
+          Assets:Account          -50 HOOL {1.40 USD}
+
+        2020-01-05 * #booked
+          Assets:Account          -50 HOOL {1.40 USD, 2020-01-05}
+        """
+
+    @book_test(Booking.STRICT)
+    def test_reduce__units_not_at_cost_present(self, _, __):
+        """
+        2020-01-01 * #ante
+          Assets:Account          100 HOOL {1.50 USD, 2020-01-01}
+          Assets:Account          -25 HOOL @ 1.60 USD
+
+        2020-01-05 * #apply
+          Assets:Account          -50 HOOL {}
+
+        2020-01-05 * #booked
+          Assets:Account          -50 HOOL {1.50 USD, 2020-01-01}
+        """
+
+    @book_test(Booking.STRICT)
     def test_reduce__missing_units_number(self, _, __):
         """
         2016-01-01 * #ante

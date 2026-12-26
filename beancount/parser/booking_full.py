@@ -90,6 +90,7 @@ from beancount.core.data import Meta
 from beancount.core.data import Transaction
 from beancount.core.number import MISSING
 from beancount.core.number import ZERO
+from beancount.core.number import same_sign
 from beancount.core.position import Cost
 from beancount.core.position import CostSpec
 from beancount.core.position import Position
@@ -626,23 +627,14 @@ def book_reductions(entry, group_postings, balances, methods):
             # This posting is held at cost; figure out if it's a reduction or an
             # augmentation.
             method = methods[account]
-            if (
-                method is not Booking.NONE
-                and balance is not None
-                and balance.is_reduced_by(units)
-            ):
+            lots = None if method is Booking.NONE else find_reducible_lots(balance, units)
+            if lots is not None:
                 # This posting is a reduction.
 
                 # Match the positions.
                 cost_number = compute_cost_number(costspec, units)
                 matches = []
-                for pos in balance:
-                    # Skip inventory contents of a different currency.
-                    if units.currency and pos.units.currency != units.currency:
-                        continue
-                    # Skip balance positions not held at cost.
-                    if pos.cost is None:
-                        continue
+                for pos in lots:
                     if cost_number is not None and pos.cost.number != cost_number:
                         continue
                     if (
@@ -713,6 +705,33 @@ def book_reductions(entry, group_postings, balances, methods):
                 booked_postings.append(posting)
 
     return booked_postings, errors
+
+
+def find_reducible_lots(balance, units):
+    """Find the lots that a posting held at cost could reduce.
+
+    These are the positions held at cost in the same currency, with the opposite
+    sign. If all of the lots have the same sign as the posting, it adds to them,
+    even if the balance also has units without a cost that it could offset.
+
+    Args:
+      balance: An instance of Inventory, the contents of the posting's account.
+      units: An instance of Amount, the units of the posting.
+    Returns:
+      A list of Position instances, or None if the posting is an augmentation.
+      The list is empty if the posting can only offset units without a cost.
+    """
+    if not balance.is_reduced_by(units):
+        return None
+    lots = [
+        pos
+        for pos in balance
+        if pos.units.currency == units.currency and pos.cost is not None
+    ]
+    reducible_lots = [pos for pos in lots if not same_sign(pos.units.number, units.number)]
+    if lots and not reducible_lots:
+        return None
+    return reducible_lots
 
 
 def compute_cost_number(costspec, units):
