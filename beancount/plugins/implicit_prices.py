@@ -47,6 +47,7 @@ def add_implicit_prices(entries, unused_options_map):
         new_entries.append(entry)
 
         if isinstance(entry, Transaction):
+            net_positions = None
             # Inspect all the postings in the transaction.
             for posting in entry.postings:
                 units = posting.units
@@ -74,6 +75,14 @@ def add_implicit_prices(entries, unused_options_map):
                 # e.g.
                 #      Assets:Account    100 HOOL {564.20}
                 elif cost is not None and booking != inventory.MatchResult.REDUCED:
+                    # Moving an old lot between accounts does not establish a new
+                    # market price. Net the whole transaction so posting order and
+                    # transfers split across several accounts do not matter.
+                    if cost.date and cost.date < entry.date and units.number:
+                        if net_positions is None:
+                            net_positions = inventory.Inventory(entry.postings)
+                        if (units.currency, cost) not in net_positions:
+                            continue
                     # TODO(blais): What happens here if the account has no
                     # booking strategy? Do we end up inserting a price for the
                     # reducing leg?  Check.

@@ -12,6 +12,40 @@ from beancount.plugins import implicit_prices
 
 class TestImplicitPrices(cmptest.TestCase):
     @loader.load_doc()
+    def test_transfer_does_not_reprice_an_existing_lot(self, entries, _, options_map):
+        """
+        2020-01-01 open Assets:Broker
+        2020-01-01 open Assets:Other
+        2020-01-01 open Assets:Third
+        2020-01-01 open Assets:Cash
+
+        2020-01-02 * "Buy"
+          Assets:Broker    2 HOOL {100 USD}
+          Assets:Cash   -200 USD
+
+        2022-01-01 price HOOL 150 USD
+
+        2023-01-01 * "Transfer"
+          Assets:Other     1 HOOL {100 USD, 2020-01-02}
+          Assets:Third     1 HOOL {100 USD, 2020-01-02}
+          Assets:Broker   -2 HOOL {}
+
+        2024-01-01 * "Sell one without a price"
+          Assets:Other    -1 HOOL {}
+          Assets:Cash    100 USD
+
+        2025-01-01 * "Sell the rest with an explicit price"
+          Assets:Third    -1 HOOL {} @ 170 USD
+          Assets:Cash    100 USD
+        """
+        result, errors = implicit_prices.add_implicit_prices(entries, options_map)
+        self.assertFalse(errors)
+        self.assertEqual(
+            [(2020, D("100")), (2022, D("150")), (2025, D("170"))],
+            [(e.date.year, e.amount.number) for e in result if isinstance(e, data.Price)],
+        )
+
+    @loader.load_doc()
     def test_add_implicit_prices__all_cases(self, entries, _, options_map):
         """
         2013-01-01 open Assets:Account1
