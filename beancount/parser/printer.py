@@ -524,6 +524,12 @@ def print_entries(
 ):
     """A convenience function that prints a list of entries to a file.
 
+    This prints the supplied directives, including any transactions generated
+    by the loader (for example, padding transactions). It does not reconstruct
+    the original ledger source. To inspect or transform directives before
+    plugins run, use :func:`beancount.parser.parser.parse_file`; it parses one
+    file without resolving includes and does not preserve comments or spacing.
+
     Args:
       entries: A list of directives.
       dcontext: An instance of DisplayContext used to format the numbers.
