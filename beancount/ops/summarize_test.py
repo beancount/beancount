@@ -16,12 +16,14 @@ from beancount import loader
 from beancount.core import convert
 from beancount.core import data
 from beancount.core import flags
+from beancount.core import getters
 from beancount.core import interpolate
 from beancount.core import inventory
 from beancount.ops import summarize
 from beancount.parser import cmptest
 from beancount.parser import options
 from beancount.parser import printer
+from beancount.plugins import check_commodity
 from beancount.utils import misc_utils
 
 
@@ -474,6 +476,82 @@ class TestClamp(cmptest.TestCase):
         clamped_balance = interpolate.compute_entries_balance(clamped_entries)
         self.assertTrue(clamped_balance.is_empty())
 
+    @loader.load_doc()
+    def test_clamp__preserves_commodities(self, entries, errors, options_map):
+        """
+        2012-01-01 commodity USD
+          name: "US Dollar"
+        2012-01-01 commodity CAD
+          asset-class: "cash"
+        2012-01-01 open Income:Salary
+        2012-01-01 open Assets:US:Checking
+        2012-01-01 open Assets:CA:Checking
+
+        2012-03-01 * "Before period"
+          Income:Salary              -1000.00 USD
+          Assets:US:Checking          1000.00 USD
+
+        ;; 2012-06-01  BEGIN --------------------------------
+
+        2012-07-01 commodity EUR
+          name: "Euro"
+
+        2012-08-01 * "In period"
+          Income:Salary               -500.00 CAD
+          Assets:CA:Checking           500.00 CAD
+
+        ;; 2012-09-01  END   --------------------------------
+
+        2012-09-01 commodity GBP
+          name: "British Pound"
+        """
+        self.assertFalse(errors)
+
+        begin_date = datetime.date(2012, 6, 1)
+        end_date = datetime.date(2012, 9, 1)
+        clamped_entries, index = summarize.clamp_opt(
+            entries, begin_date, end_date, options_map
+        )
+        self.assertEqualEntries(
+            """
+        2012-01-01 open Income:Salary
+        2012-01-01 open Assets:US:Checking
+        2012-01-01 open Assets:CA:Checking
+        2012-01-01 commodity USD
+          name: "US Dollar"
+        2012-01-01 commodity CAD
+          asset-class: "cash"
+
+        2012-05-31 S "Opening balance for 'Assets:US:Checking' (Summarization)"
+          Assets:US:Checking               1000.00 USD
+          Equity:Opening-Balances         -1000.00 USD
+
+        2012-05-31 S "Opening balance for 'Equity:Earnings:Previous' (Summarization)"
+          Equity:Earnings:Previous        -1000.00 USD
+          Equity:Opening-Balances          1000.00 USD
+
+        2012-07-01 commodity EUR
+          name: "Euro"
+
+        2012-08-01 * "In period"
+          Income:Salary                    -500.00 CAD
+          Assets:CA:Checking                500.00 CAD
+        """,
+            clamped_entries,
+        )
+        self.assertEqual(7, index)
+
+        commodities = getters.get_commodity_directives(clamped_entries)
+        self.assertEqual({"USD", "CAD", "EUR"}, set(commodities))
+        self.assertEqual("US Dollar", commodities["USD"].meta["name"])
+        self.assertEqual("cash", commodities["CAD"].meta["asset-class"])
+        self.assertEqual("Euro", commodities["EUR"].meta["name"])
+
+        _, check_errors = check_commodity.validate_commodity_directives(
+            clamped_entries, options_map
+        )
+        self.assertFalse(check_errors)
+
 
 class TestCap(cmptest.TestCase):
     @loader.load_doc()
@@ -536,6 +614,16 @@ INPUT_OPEN = """
 2010-01-01 open  Expenses:Restaurant
 2010-01-01 open  Expenses:Flights
 2010-01-01 open  Expenses:Internet
+
+"""
+
+INPUT_COMMODITIES = """
+
+;; These should be preserved after summarization.
+2010-01-01 commodity USD
+  name: "US Dollar"
+2010-01-01 commodity HOOL
+  asset-class: "equity"
 
 """
 
@@ -636,6 +724,7 @@ INPUT_PERIOD_REMOVED = """
 INPUT = (
     INPUT_PLUGINS
     + INPUT_OPEN
+    + INPUT_COMMODITIES
     + INPUT_PRICES_REDUNDANT
     + INPUT_PRICES_LAST
     + INPUT_BEFORE
@@ -672,6 +761,7 @@ class TestTransferBalances(cmptest.TestCase):
         self.assertIncludesEntries(
             (
                 INPUT_OPEN
+                + INPUT_COMMODITIES
                 + INPUT_PRICES_REDUNDANT
                 + INPUT_PRICES_LAST
                 + INPUT_BEFORE
@@ -722,6 +812,7 @@ class TestTransferBalances(cmptest.TestCase):
         self.assertIncludesEntries(
             (
                 INPUT_OPEN
+                + INPUT_COMMODITIES
                 + INPUT_PRICES_REDUNDANT
                 + INPUT_PRICES_LAST
                 + INPUT_BEFORE
@@ -810,8 +901,9 @@ class TestSummarize(cmptest.TestCase):
             entries, summarize_date, self.OPENING_ACCOUNT
         )
 
-        # Make sure all the active open entries have been preserved.
+        # Make sure all the active open and commodity entries have been preserved.
         self.assertIncludesEntries(INPUT_OPEN, summarized_entries)
+        self.assertIncludesEntries(INPUT_COMMODITIES, summarized_entries)
         self.assertExcludesEntries(INPUT_BEFORE, summarized_entries)
         self.assertExcludesEntries(INPUT_PRICES_REDUNDANT, summarized_entries)
         self.assertIncludesEntries(INPUT_PRICES_LAST, summarized_entries)
@@ -910,6 +1002,57 @@ class TestSummarize(cmptest.TestCase):
             entries, summarize_date, self.OPENING_ACCOUNT
         )
         self.assertTrue(misc_utils.is_sorted(summarized_entries, lambda entry: entry.date))
+
+    @loader.load_doc()
+    def test_summarize__commodities_preserved(self, entries, errors, _):
+        """
+        2015-01-01 commodity USD
+          name: "US Dollar"
+        2016-02-29 commodity HOOL
+          asset-class: "equity"
+
+        2016-01-01 open Assets:Invest:Cash
+        2016-01-01 open Assets:Invest:HOOL
+
+        2016-02-16 *
+          Assets:Invest:HOOL    10 HOOL {143.45 USD}
+          Assets:Invest:Cash
+
+        2016-03-01 commodity CAD
+          name: "Canadian Dollar"
+
+        2016-04-01 commodity EUR
+          name: "Euro"
+
+        2016-04-01 *
+          Assets:Invest:HOOL      2 HOOL {156.32 USD}
+          Assets:Invest:Cash
+        """
+        self.assertFalse(errors)
+        summarize_date = datetime.date(2016, 3, 1)
+        summarized_entries, index = summarize.summarize(
+            entries, summarize_date, self.OPENING_ACCOUNT
+        )
+        self.assertTrue(misc_utils.is_sorted(summarized_entries, lambda entry: entry.date))
+        self.assertTrue(
+            all(entry.date < summarize_date for entry in summarized_entries[:index])
+        )
+        self.assertTrue(
+            all(entry.date >= summarize_date for entry in summarized_entries[index:])
+        )
+
+        commodities = getters.get_commodity_directives(summarized_entries)
+        self.assertEqual({"USD", "HOOL", "CAD", "EUR"}, set(commodities))
+        self.assertEqual("US Dollar", commodities["USD"].meta["name"])
+        self.assertEqual("equity", commodities["HOOL"].meta["asset-class"])
+        self.assertEqual("Canadian Dollar", commodities["CAD"].meta["name"])
+        self.assertEqual("Euro", commodities["EUR"].meta["name"])
+
+        # Ensure no commodity directive was duplicated across the cutoff boundary.
+        commodity_list = [
+            entry for entry in summarized_entries if isinstance(entry, data.Commodity)
+        ]
+        self.assertEqual(4, len(commodity_list))
 
 
 class TestConversions(cmptest.TestCase):
@@ -1450,6 +1593,101 @@ class TestOpenAtDate(cmptest.TestCase):
         """,
             summarize.get_open_entries(entries, date(2013, 1, 1)),
         )
+
+
+class TestCommoditiesAtDate(cmptest.TestCase):
+    @loader.load_doc()
+    def setUp(self, entries, _, __):
+        """
+        2011-01-01 commodity USD
+          name: "US Dollar"
+        2011-02-01 commodity CAD
+          name: "Canadian Dollar"
+        2011-03-01 commodity HOOL
+          asset-class: "equity"
+        """
+        self.assertTrue(entries)
+        self.entries = entries
+
+    def test_get_commodity_entries__before(self):
+        self.assertEqualEntries(
+            """
+        """,
+            summarize.get_commodity_entries(self.entries, date(2010, 12, 1)),
+        )
+
+    def test_get_commodity_entries__on_first_date(self):
+        self.assertEqualEntries(
+            """
+        """,
+            summarize.get_commodity_entries(self.entries, date(2011, 1, 1)),
+        )
+
+    def test_get_commodity_entries__after_first_date(self):
+        result = summarize.get_commodity_entries(self.entries, date(2011, 1, 2))
+        self.assertEqualEntries(
+            """
+          2011-01-01 commodity USD
+            name: "US Dollar"
+        """,
+            result,
+        )
+        self.assertEqual("US Dollar", result[0].meta["name"])
+
+    def test_get_commodity_entries__between_dates(self):
+        self.assertEqualEntries(
+            """
+          2011-01-01 commodity USD
+            name: "US Dollar"
+          2011-02-01 commodity CAD
+            name: "Canadian Dollar"
+        """,
+            summarize.get_commodity_entries(self.entries, date(2011, 3, 1)),
+        )
+
+    def test_get_commodity_entries__after_all(self):
+        self.assertEqualEntries(
+            """
+          2011-01-01 commodity USD
+            name: "US Dollar"
+          2011-02-01 commodity CAD
+            name: "Canadian Dollar"
+          2011-03-01 commodity HOOL
+            asset-class: "equity"
+        """,
+            summarize.get_commodity_entries(self.entries, date(2012, 1, 1)),
+        )
+
+    def test_get_commodity_entries__no_date(self):
+        self.assertEqualEntries(
+            """
+          2011-01-01 commodity USD
+            name: "US Dollar"
+          2011-02-01 commodity CAD
+            name: "Canadian Dollar"
+          2011-03-01 commodity HOOL
+            asset-class: "equity"
+        """,
+            summarize.get_commodity_entries(self.entries),
+        )
+
+    @loader.load_doc(expect_errors=True)
+    def test_get_commodity_entries__duplicate_commodity(self, entries, errors, _):
+        """
+        2011-01-01 commodity HOOL
+          name: "First"
+        2011-02-01 commodity HOOL
+          name: "Second"
+        """
+        result = summarize.get_commodity_entries(entries, date(2013, 1, 1))
+        self.assertEqualEntries(
+            """
+          2011-01-01 commodity HOOL
+            name: "First"
+        """,
+            result,
+        )
+        self.assertEqual("First", result[0].meta["name"])
 
 
 if __name__ == "__main__":
