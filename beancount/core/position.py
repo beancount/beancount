@@ -24,6 +24,7 @@ from beancount.core.number import MISSING
 from beancount.core.number import NUMBER_RE
 from beancount.core.number import ZERO
 from beancount.core.number import D
+from beancount.utils.misc_utils import escape_string
 
 
 class Cost(NamedTuple):
@@ -88,7 +89,7 @@ def cost_to_str(cost, dformat, detail=True):
             if cost.date:
                 strlist.append(cost.date.isoformat())
             if cost.label:
-                strlist.append('"{}"'.format(cost.label))
+                strlist.append('"{}"'.format(escape_string(cost.label)))
 
     elif isinstance(cost, CostSpec):
         if isinstance(cost.number_per, Decimal) or isinstance(cost.number_total, Decimal):
@@ -108,7 +109,7 @@ def cost_to_str(cost, dformat, detail=True):
             if cost.date:
                 strlist.append(cost.date.isoformat())
             if cost.label:
-                strlist.append('"{}"'.format(cost.label))
+                strlist.append('"{}"'.format(escape_string(cost.label)))
             if cost.merge:
                 strlist.append("*")
 

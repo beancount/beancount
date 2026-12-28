@@ -35,6 +35,12 @@ class TestCost(unittest.TestCase):
             position.cost_to_str(cost, self.dformat),
         )
 
+        cost = position.Cost(D("101.23"), "USD", None, 'a "b" \\ c')
+        self.assertEqual(
+            '101.23 USD, "a \\"b\\" \\\\ c"',
+            position.cost_to_str(cost, self.dformat),
+        )
+
         cost = position.Cost(D("101.23"), "USD", datetime.date(2015, 9, 6), None)
         self.assertEqual("101.23 USD, 2015-09-06", position.cost_to_str(cost, self.dformat))
 

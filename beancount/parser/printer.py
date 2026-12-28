@@ -442,12 +442,9 @@ class EntryPrinter:
             elif isinstance(value, amount.Amount):
                 value = value.to_string()
             custom_values.append(value)
+        custom_type = '"{}"'.format(misc_utils.escape_string(entry.type))
         oss.write(
-            '{e.date} custom "{custom_type}" {}\n'.format(
-                " ".join(custom_values),
-                e=entry,
-                custom_type=misc_utils.escape_string(entry.type),
-            )
+            "{e.date} custom {}\n".format(" ".join([custom_type] + custom_values), e=entry)
         )
         self.write_metadata(entry.meta, oss)
 

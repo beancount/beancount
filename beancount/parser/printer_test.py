@@ -477,6 +477,29 @@ class TestEntryPrinter(cmptest.TestCase):
                 self.assertEqual(len(entries), 1)
                 self.assertEqual(entries[0]._replace(meta=META), directive)
 
+    def test_print_parse_round_trip_escaped_cost_label(self):
+        text = textwrap.dedent("""\
+        2014-06-08 *
+          Assets:Account1  10 HOOL {500 USD, 2014-06-07, "a \\"b\\" \\\\ c"}
+          Assets:Cash  -5000 USD
+        """)
+        entries1, errors, __ = parser.parse_string(text)
+        self.assertFalse(errors)
+        self.assertEqual('a "b" \\ c', entries1[0].postings[0].cost.label)
+        printed = printer.format_entry(entries1[0])
+        entries2, errors, __ = parser.parse_string(printed)
+        self.assertFalse(errors, printed)
+        self.assertEqual(
+            entries1[0].postings[0].cost,
+            entries2[0].postings[0].cost,
+        )
+
+    def test_print_parse_round_trip_custom_without_values(self):
+        text = '2014-06-08 custom "budget"\n'
+        entries, errors, __ = parser.parse_string(text)
+        self.assertFalse(errors)
+        self.assertEqual(text, printer.format_entry(entries[0]))
+
 
 def characterize_spaces(text):
     """Classify each line to a particular type.
