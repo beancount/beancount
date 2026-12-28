@@ -27,6 +27,7 @@ from beancount.core import inventory
 from beancount.core import prices
 from beancount.core.account_types import is_income_statement_account
 from beancount.core.data import Close
+from beancount.core.data import Commodity
 from beancount.core.data import Open
 from beancount.core.data import Transaction
 from beancount.core.number import ZERO
@@ -472,6 +473,7 @@ def summarize(
 
     Notes:
     - Open entries are preserved for active accounts.
+    - Commodity entries before the cutoff date are preserved.
     - The last relevant price entry for each (base, quote) pair is preserved.
     - All other entries before the cutoff date are culled.
 
@@ -508,9 +510,13 @@ def summarize(
     # Gather the list of active open entries at date.
     open_entries = get_open_entries(entries, date)
 
+    # Gather the list of commodity entries before date.
+    commodity_entries = get_commodity_entries(entries, date)
+
     # Compute entries before the date and preserve the entries after the date.
-    before_entries = sorted(
-        open_entries + price_entries + summarizing_entries, key=data.entry_sortkey
+    before_entries: Directives = sorted(
+        [*open_entries, *commodity_entries, *price_entries, *summarizing_entries],
+        key=data.entry_sortkey,
     )
     after_entries = entries[index:]
 
@@ -761,3 +767,29 @@ def get_open_entries(entries: Directives, date: datetime.date) -> list[Open]:
             open_entries.pop(entry.account, None)
 
     return [entry for (index, entry) in sorted(open_entries.values())]
+
+
+def get_commodity_entries(
+    entries: Directives, date: datetime.date | None = None
+) -> list[Commodity]:
+    """Gather the list of Commodity entries strictly before date.
+
+    This returns the list of Commodity entries declared before the given date,
+    in the same order they were observed in the document.
+
+    Args:
+      entries: A list of directives.
+      date: The cutoff date before which to gather Commodity entries. If not
+        specified, will return all Commodity entries.
+    Returns:
+      A list of Commodity directives.
+    """
+    commodity_entries: dict[Currency, Commodity] = {}
+    for entry in entries:
+        if date is not None and entry.date >= date:
+            break
+
+        if isinstance(entry, Commodity):
+            commodity_entries.setdefault(entry.currency, entry)
+
+    return list(commodity_entries.values())
