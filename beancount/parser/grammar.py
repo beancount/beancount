@@ -831,13 +831,14 @@ class Builder(lexer.LexBuilder):
           lineno: the current line number.
           date: a datetime object.
           dir_type: A string, a type for the custom directive being parsed.
-          custom_values: A list of the various tokens seen on the same line.
+          custom_values: A list of the various tokens seen on the same line, or
+            None if there are none.
           kvlist: a list of KeyValue instances.
         Returns:
           A new Custom object.
         """
         meta = new_metadata(filename, lineno, kvlist)
-        return Custom(meta, date, dir_type, custom_values)
+        return Custom(meta, date, dir_type, custom_values or [])
 
     def custom_value(self, filename, lineno, value, dtype=None):
         """Create a custom value object, along with its type.

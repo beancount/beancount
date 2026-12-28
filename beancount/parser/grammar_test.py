@@ -237,6 +237,15 @@ class TestParserEntryTypes(unittest.TestCase):
             txns[0].values,
         )
 
+    @parser.parse_doc()
+    def test_custom_without_values(self, entries, _, __):
+        """
+        2013-05-18 custom "budget"
+        """
+        check_list(self, entries, [data.Custom])
+        self.assertEqual("budget", entries[0].type)
+        self.assertEqual([], entries[0].values)
+
 
 class TestWhitespace(unittest.TestCase):
     """Tests for handling of whitespace and indent."""
