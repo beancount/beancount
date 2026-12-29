@@ -19,6 +19,7 @@ from beancount.core import getters
 from beancount.core import inventory
 from beancount.core.data import Booking
 from beancount.core.data import Transaction
+from beancount.core.number import ONE
 from beancount.core.number import ZERO
 from beancount.core.number import D
 
@@ -55,8 +56,10 @@ def validate_average_cost(entries, options_map, config_str=None):
         tolerance = config_obj
     else:
         tolerance = DEFAULT_TOLERANCE
-    min_tolerance = D(1 - tolerance)
-    max_tolerance = D(1 + tolerance)
+    # Float arithmetic can move the inclusive limits inside the allowed range.
+    decimal_tolerance = D(str(tolerance))
+    min_tolerance = ONE - decimal_tolerance
+    max_tolerance = ONE + decimal_tolerance
 
     errors = []
     ocmap = getters.get_account_open_close(entries)
