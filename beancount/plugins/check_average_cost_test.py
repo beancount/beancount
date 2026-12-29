@@ -62,6 +62,33 @@ class TestMatchAverageCost(unittest.TestCase):
             entries, errors, _ = loader.load_string(textwrap.dedent(setup + string))
             self.assertEqual(1, len(errors))
 
+    def test_configured_tolerance_boundaries(self):
+        ledger = """
+          plugin "beancount.plugins.check_average_cost" "0.0001"
+
+          2018-01-01 open Assets:Brokerage "NONE"
+          2018-01-01 open Assets:Cash
+
+          2018-05-01 * "Buy"
+            Assets:Brokerage   2 MSFT {100 USD}
+            Assets:Cash
+
+          2018-05-02 * "Reduce"
+            Assets:Brokerage  -1 MSFT {COST USD}
+            Assets:Cash
+        """
+        # One basis point on 100 USD permits exactly one cent either way.
+        for cost in ("99.99", "100.01", "99.98", "100.02"):
+            with self.subTest(cost=cost):
+                _, errors, _ = loader.load_string(
+                    textwrap.dedent(ledger.replace("COST", cost))
+                )
+                if cost in ("99.99", "100.01"):
+                    self.assertEqual([], errors)
+                else:
+                    self.assertEqual(1, len(errors))
+                    self.assertIn("Cost basis on reducing posting", errors[0].message)
+
     def test_reducing_posting_without_cost(self):
         # A "NONE" booking account may also hold cash; reducing it (no cost)
         # must not crash the plugin.
