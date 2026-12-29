@@ -94,6 +94,30 @@ def compute_residual(postings):
     return inventory
 
 
+def _default_tolerances(postings, defaults):
+    """Limit defaults to the transaction only if all its currencies are known."""
+    if not defaults:
+        return {}
+
+    currencies = set()
+    for posting in postings:
+        if posting.units is None or posting.units is MISSING:
+            return defaults.copy()
+        currencies.add(posting.units.currency)
+        if posting.cost is not None:
+            currencies.add(posting.cost.currency)
+        if posting.price is not None:
+            currencies.add(posting.price.currency)
+
+    if None in currencies or MISSING in currencies:
+        return defaults.copy()
+    return {
+        currency: tol
+        for currency, tol in defaults.items()
+        if currency == "*" or currency in currencies
+    }
+
+
 def infer_tolerances(postings, options_map, use_cost=None, mode="max"):
     """Infer tolerances from a list of postings.
 
@@ -154,36 +178,7 @@ def infer_tolerances(postings, options_map, use_cost=None, mode="max"):
 
     tolerance_multiplier = options_map["tolerance_multiplier"]
 
-    # Initialize the default tolerances to just the ones seen in this
-    # transaction.
-    default_tolerances = options_map["inferred_tolerance_default"]
-    seen_currencies = set()
-    has_missing = False
-    for posting in postings:
-        if posting.units in {None, MISSING}:
-            has_missing = True
-        elif posting.units.currency is MISSING:
-            has_missing = True
-        else:
-            seen_currencies.add(posting.units.currency)
-        if posting.cost:
-            if posting.cost.currency in {None, MISSING}:
-                has_missing = True
-            else:
-                seen_currencies.add(posting.cost.currency)
-        if posting.price:
-            if posting.price.currency in {None, MISSING}:
-                has_missing = True
-            else:
-                seen_currencies.add(posting.price.currency)
-    if has_missing:
-        tolerances = default_tolerances.copy()
-    else:
-        tolerances = {
-            currency: tol
-            for currency, tol in default_tolerances.items()
-            if currency == "*" or currency in seen_currencies
-        }
+    tolerances = _default_tolerances(postings, options_map["inferred_tolerance_default"])
 
     cost_tolerances = collections.defaultdict(D)
     for posting in postings:
@@ -205,17 +200,18 @@ def infer_tolerances(postings, options_map, use_cost=None, mode="max"):
             # tolerance has a dual purpose: it's used to infer the resolution
             # for interpolation (where we might want the min()) and also for
             # balance checks (where we favor the looser/larger tolerance).
-            if currency in tolerances:
-                tolerances[currency] = agg(tolerance, tolerances[currency])
-            else:
-                tolerances[currency] = tolerance
+            if isinstance(currency, str):
+                if currency in tolerances:
+                    tolerances[currency] = agg(tolerance, tolerances[currency])
+                else:
+                    tolerances[currency] = tolerance
 
             if not use_cost:
                 continue
 
             # Compute bounds on the smallest digit of the number implied as cost.
             cost = posting.cost
-            if cost is not None:
+            if cost is not None and isinstance(cost.currency, str):
                 cost_currency = cost.currency
                 if isinstance(cost, Cost):
                     cost_tolerance = min(tolerance * cost.number, MAXIMUM_TOLERANCE)
@@ -230,7 +226,11 @@ def infer_tolerances(postings, options_map, use_cost=None, mode="max"):
 
             # Compute bounds on the smallest digit of the number implied as cost.
             price = posting.price
-            if isinstance(price, Amount) and isinstance(price.number, Decimal):
+            if (
+                isinstance(price, Amount)
+                and isinstance(price.number, Decimal)
+                and isinstance(price.currency, str)
+            ):
                 price_currency = price.currency
                 price_tolerance = min(tolerance * price.number, MAXIMUM_TOLERANCE)
                 cost_tolerances[price_currency] += price_tolerance

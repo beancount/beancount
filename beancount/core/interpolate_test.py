@@ -13,6 +13,7 @@ from beancount.core import inventory
 from beancount.core import position
 from beancount.core.amount import ZERO
 from beancount.core.amount import A
+from beancount.core.amount import Amount
 from beancount.core.data import create_simple_posting as P
 from beancount.core.data import create_simple_posting_with_cost as PCost
 from beancount.core.number import MISSING
@@ -653,6 +654,29 @@ class TestInferTolerances(cmptest.TestCase):
         tolerances = interpolate.infer_tolerances(unresolved, options_map)
         self.assertEqual(D("0.005"), tolerances["USD"])
         self.assertEqual(D("0.5"), tolerances["JPY"])
+        self.assertEqual(D("0.5"), tolerances["EUR"])
+
+        posting = P(None, "Assets:Bank", "1.00", "USD")
+        for currency in (None, MISSING):
+            for partial in (
+                posting._replace(units=Amount(D("1.00"), currency)),
+                posting._replace(
+                    cost=position.CostSpec(D("2"), None, currency, None, None, False)
+                ),
+                posting._replace(price=Amount(D("0"), currency)),
+            ):
+                with self.subTest(posting=partial):
+                    result = interpolate.infer_tolerances(
+                        [partial], options_map, use_cost=True
+                    )
+                    self.assertEqual({"USD": D("0.005"), "JPY": D("0.5")}, result)
+
+        # A known zero price still identifies the applicable currency.
+        priced = P(None, "Assets:Inventory", "1", "THING")._replace(price=A("0 USD"))
+        self.assertEqual(
+            {"USD": D("0.005")},
+            interpolate.infer_tolerances([priced], options_map),
+        )
 
         resolved = [
             P(None, "Assets:Bank", "-10.00", "USD"),
