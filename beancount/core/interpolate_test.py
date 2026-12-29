@@ -13,8 +13,10 @@ from beancount.core import inventory
 from beancount.core import position
 from beancount.core.amount import ZERO
 from beancount.core.amount import A
+from beancount.core.amount import Amount
 from beancount.core.data import create_simple_posting as P
 from beancount.core.data import create_simple_posting_with_cost as PCost
+from beancount.core.number import MISSING
 from beancount.core.number import D
 from beancount.parser import cmptest
 from beancount.parser import parser
@@ -604,6 +606,85 @@ class TestInferTolerances(cmptest.TestCase):
         # Explicit min mode should pick the finest tolerance (0.005 from 2.97)
         tolerances_min = interpolate.infer_tolerances(postings, options_map, mode="min")
         self.assertEqual(D("0.005"), tolerances_min["EUR"])
+
+    @loader.load_doc()
+    def test_tolerances__interpolated_currency(self, entries, errors, options_map):
+        """
+        option "inferred_tolerance_default" "USD:0.005"
+        option "inferred_tolerance_default" "JPY:0.5"
+        option "inferred_tolerance_default" "*:0.5"
+
+        2026-01-01 open Equity:Opening-Balances USD
+        2026-01-01 open Assets:Inventory        THING
+        2026-01-01 open Expenses:Materials      USD
+
+        2026-01-01 * "Somewhere"
+          Equity:Opening-Balances  -0.97 USD
+          Assets:Inventory         1 THING {0.97 USD}
+
+        2026-01-01 * "Somewhere Else"
+          Assets:Inventory         -1 THING {}
+          Expenses:Materials
+        """
+        self.assertFalse(errors)
+        txns = [entry for entry in entries if isinstance(entry, data.Transaction)]
+        self.assertEqual({"USD": D("0.005")}, txns[1].meta["__tolerances__"])
+        self.assertEqual(A("0.97 USD"), txns[1].postings[1].units)
+
+    def test_tolerances__missing_currency_keeps_defaults(self):
+        options_map = {
+            **OPTIONS_MAP,
+            "inferred_tolerance_default": {
+                "USD": D("0.005"),
+                "JPY": D("0.5"),
+                "*": D("0.5"),
+            },
+        }
+        unresolved = [
+            data.Posting(
+                "Assets:Inventory",
+                A("-1 THING"),
+                position.CostSpec(MISSING, None, MISSING, None, None, False),
+                None,
+                None,
+                {},
+            ),
+            data.Posting("Expenses:Materials", MISSING, None, None, None, {}),
+        ]
+        tolerances = interpolate.infer_tolerances(unresolved, options_map)
+        self.assertEqual(D("0.005"), tolerances["USD"])
+        self.assertEqual(D("0.5"), tolerances["JPY"])
+        self.assertEqual(D("0.5"), tolerances["EUR"])
+
+        posting = P(None, "Assets:Bank", "1.00", "USD")
+        for currency in (None, MISSING):
+            for partial in (
+                posting._replace(units=Amount(D("1.00"), currency)),
+                posting._replace(
+                    cost=position.CostSpec(D("2"), None, currency, None, None, False)
+                ),
+                posting._replace(price=Amount(D("0"), currency)),
+            ):
+                with self.subTest(posting=partial):
+                    result = interpolate.infer_tolerances(
+                        [partial], options_map, use_cost=True
+                    )
+                    self.assertEqual({"USD": D("0.005"), "JPY": D("0.5")}, result)
+
+        # A known zero price still identifies the applicable currency.
+        priced = P(None, "Assets:Inventory", "1", "THING")._replace(price=A("0 USD"))
+        self.assertEqual(
+            {"USD": D("0.005")},
+            interpolate.infer_tolerances([priced], options_map),
+        )
+
+        resolved = [
+            P(None, "Assets:Bank", "-10.00", "USD"),
+            P(None, "Expenses:Food", "10.00", "USD"),
+        ]
+        tolerances_resolved = interpolate.infer_tolerances(resolved, options_map)
+        self.assertEqual(D("0.005"), tolerances_resolved["USD"])
+        self.assertNotIn("JPY", tolerances_resolved)
 
 
 class TestQuantize(unittest.TestCase):
