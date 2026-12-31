@@ -852,6 +852,30 @@ def interpolate_group(postings, balances, currency, tolerances):
         if price and price.number is MISSING:
             incomplete.append((MissingType.PRICE, index))
 
+    # A per-unit cost left out next to a total cost is zero if the only other
+    # number missing is the amount of a posting without cost.
+    if len(incomplete) > 1:
+        zero_per = [
+            index
+            for missing, index in incomplete
+            if missing == MissingType.COST_PER
+            and isinstance(postings[index].cost.number_total, Decimal)
+            and postings[index].units.number not in (MISSING, ZERO)
+        ]
+        others = [
+            (missing, index)
+            for missing, index in incomplete
+            if not (missing == MissingType.COST_PER and index in zero_per)
+        ]
+        if len(others) == 1:
+            missing, index = others[0]
+            if missing == MissingType.UNITS and postings[index].cost is None:
+                postings = list(postings)
+                for zero_index in zero_per:
+                    cost = postings[zero_index].cost._replace(number_per=ZERO)
+                    postings[zero_index] = postings[zero_index]._replace(cost=cost)
+                incomplete = others
+
     # The replacement posting for the incomplete posting of this group.
     new_posting = None
 
