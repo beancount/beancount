@@ -949,6 +949,126 @@ class TestInterpolateCurrencyGroup(unittest.TestCase):
         )
 
     @parser.parse_doc(allow_incomplete=True)
+    def test_incomplete_cost_per_with_missing_amount(self, entries, _, options_map):
+        """
+        2015-10-02 *
+          Assets:Account       10 HOOL {# 100 USD}
+          Assets:Other
+
+        2015-10-02 *
+          Assets:Account       10 HOOL {# 100 USD} @ 11.00 USD
+          Assets:Account        5 AAPL {# 40 USD}
+          Assets:Other
+
+        2015-10-02 *
+          Assets:Account       10 HOOL {# 100 USD}
+          Assets:Account        5 AAPL {# 40 EUR}
+          Assets:Other
+        """
+        self.check(
+            entries[0],
+            {
+                "USD": (
+                    True,
+                    """
+              2015-10-02 *
+                Assets:Account       10 HOOL {10 USD}
+                Assets:Other       -100 USD
+            """,
+                    None,
+                )
+            },
+        )
+        self.check(
+            entries[1],
+            {
+                "USD": (
+                    True,
+                    """
+              2015-10-02 *
+                Assets:Account       10 HOOL {10 USD} @ 11.00 USD
+                Assets:Account        5 AAPL {8 USD}
+                Assets:Other       -140 USD
+            """,
+                    None,
+                )
+            },
+        )
+        self.check(
+            entries[2],
+            {
+                "USD": (
+                    True,
+                    """
+              2015-10-02 *
+                Assets:Account       10 HOOL {10 USD}
+                Assets:Other       -100 USD
+            """,
+                    None,
+                ),
+                "EUR": (
+                    True,
+                    """
+              2015-10-02 *
+                Assets:Account        5 AAPL {8 EUR}
+                Assets:Other        -40 EUR
+            """,
+                    None,
+                ),
+            },
+        )
+
+    @parser.parse_doc(allow_incomplete=True)
+    def test_incomplete_cost_per_still_ambiguous(self, entries, _, options_map):
+        """
+        ; Both cost numbers missing.
+        2015-10-02 *
+          Assets:Account       10 HOOL {# 100 USD}
+          Assets:Account        5 AAPL {USD}
+          Assets:Other
+
+        ; Two missing amounts.
+        2015-10-02 *
+          Assets:Account       10 HOOL {# 100 USD}
+          Assets:Other            USD
+          Assets:Other            USD
+
+        ; Missing units number.
+        2015-10-02 *
+          Assets:Account          HOOL {# 100 USD}
+          Assets:Other
+
+        ; Missing units number on another lot.
+        2015-10-02 *
+          Assets:Account       10 HOOL {# 100 USD}
+          Assets:Account          AAPL {8 USD}
+          Assets:Other    -140.00 USD
+
+        ; No units to spread the total over.
+        2015-10-02 *
+          Assets:Account        0 HOOL {# 100 USD}
+          Assets:Other
+
+        ; No missing amount.
+        2015-10-02 *
+          Assets:Account       10 HOOL {# 100 USD}
+          Assets:Account        5 AAPL {# 40 USD}
+          Assets:Other    -150.00 USD
+        """
+        for entry in entries:
+            with self.subTest(lineno=entry.meta["lineno"]):
+                self.check(
+                    entry,
+                    {
+                        "USD": (
+                            False,
+                            None,
+                            ["Too many missing numbers for currency group"],
+                        )
+                    },
+                )
+
+    @parser.parse_doc(allow_incomplete=True)
     def test_incomplete_price(self, entries, _, options_map):
         """
         2015-10-02 *
